@@ -454,7 +454,7 @@ export function Addons({ s }: { s: ServerSummary }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{p.name}</p>
                     <p className="truncate text-[11px] text-muted">
-                      {p.kind} pack · v{p.version.join('.')} · {p.folder}
+                      {p.kind} pack · v{Array.isArray(p.version) ? p.version.join('.') : String(p.version ?? '?')} · {p.folder}
                     </p>
                   </div>
                   <button className="btn-ghost btn-sm" title={p.active ? 'Deactivate on this world' : 'Activate on this world'} onClick={() => toggle.mutate({ folder: p.folder, kind: p.kind, active: !p.active })}>

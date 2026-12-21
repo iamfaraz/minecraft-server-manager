@@ -182,8 +182,19 @@ export interface BedrockPack {
 }
 
 interface PackManifest {
-  header: { name: string; uuid: string; version: number[]; description?: string };
+  /** Manifest format 3 writes versions as SemVer strings ("1.7.1"); older formats use [1, 7, 1]. */
+  header: { name: string; uuid: string; version: number[] | string; description?: string };
   modules?: { type: string }[];
+}
+
+/** A pack version as [major, minor, patch], whichever way the manifest wrote it. */
+export function packVersion(v: unknown): number[] {
+  if (Array.isArray(v) && v.length && v.every((n) => Number.isInteger(n))) return v as number[];
+  if (typeof v === 'string') {
+    const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(v.trim());
+    if (m) return [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
+  }
+  return [1, 0, 0];
 }
 
 function kindOf(m: PackManifest): 'behavior' | 'resource' {
@@ -214,7 +225,7 @@ async function readPackDir(inst: ServerInstance, kind: 'behavior' | 'resource', 
         kind,
         uuid: m.header.uuid,
         name: m.header.name?.startsWith('pack.') ? e : m.header.name || e,
-        version: m.header.version || [1, 0, 0],
+        version: packVersion(m.header.version),
         description: m.header.description?.startsWith('pack.') ? undefined : m.header.description,
         active: active.has(m.header.uuid),
       });
@@ -297,7 +308,7 @@ export async function installPackArchive(inst: ServerInstance, fileName: string,
       await fsp.mkdir(path.dirname(dest), { recursive: true });
       await fsp.cp(pd, dest, { recursive: true });
       await normalizePerms(dest);
-      await setPackActive(inst, kind, m.header.uuid, m.header.version || [1, 0, 0], true);
+      await setPackActive(inst, kind, m.header.uuid, packVersion(m.header.version), true);
       installed.push(`${safeName} (${kind})`);
     }
   } finally {
