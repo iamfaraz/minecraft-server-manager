@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPayload, describe, durabilityPercent, iconFor } from './src/behavior/scripts/hud.js';
-import { ICON_W, PREFIX, SLOTS, SLOT_W } from './src/behavior/scripts/layout.js';
+import { CROPS, ICON_W, PREFIX, SLOTS, SLOT_W, cropIcon } from './src/behavior/scripts/layout.js';
 import { ICONS, LONGEST_ICON } from './src/behavior/scripts/icons.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -106,10 +106,13 @@ function createHud(removeAll) {
           const [rowName, rowDef] = Object.entries(control)[0];
           const icon = rowDef.controls[0].icon;
           const value = rowDef.controls[1].value;
+          // Cut-out faces of 3D-model items: which of them are showing.
+          const crops = rowDef.controls.slice(2).map((c) => Object.entries(c)[0]).filter(([, def]) => properties(def)['#visible']).map(([n]) => n.replace(/^.*_crop_/, ''));
           out[rowName.replace('bhud_', '')] = {
             visible,
             texture: icon.bindings ? properties(icon)['#texture'] : icon.texture,
             text: properties(value)['#text'],
+            crops,
           };
         }
       }
@@ -126,7 +129,14 @@ assert.equal(iconFor('minecraft:leather_boots'), 'items/leather_boots');
 assert.equal(iconFor('minecraft:totem_of_undying'), 'items/totem');
 assert.equal(iconFor('minecraft:bow'), 'items/bow_standby');
 assert.equal(iconFor('minecraft:elytra'), 'items/elytra');
-assert.equal(iconFor('minecraft:shield'), 'ui/empty_armor_slot_shield');
+// 3D-model items: cut out of their model texture by the HUD
+assert.equal(iconFor('minecraft:shield'), 'bhud/crop_shield');
+assert.equal(iconFor('minecraft:player_head'), 'bhud/crop_player_head');
+assert.equal(iconFor('minecraft:dragon_head'), 'bhud/crop_dragon_head');
+assert.equal(iconFor('minecraft:banner'), 'bhud/crop_banner');
+for (const id of Object.keys(CROPS)) assert.equal(iconFor(`minecraft:${id}`), cropIcon(id));
+// blocks added after Mojang's block table was last complete
+assert.equal(iconFor('minecraft:polished_calcite'), 'blocks/polished_calcite');
 // names that differ between the item id and its texture
 assert.equal(iconFor('minecraft:cooked_chicken'), 'items/chicken_cooked');
 assert.equal(iconFor('minecraft:chicken'), 'items/chicken_raw');
@@ -139,8 +149,7 @@ assert.equal(iconFor('minecraft:oak_log'), 'blocks/log_oak');
 assert.equal(iconFor('minecraft:oak_planks'), 'blocks/planks_oak');
 assert.equal(iconFor('minecraft:spruce_planks'), 'blocks/planks_spruce');
 assert.equal(iconFor('minecraft:crafting_table'), 'blocks/crafting_table_front');
-// no usable texture: the generic icon
-assert.equal(iconFor('minecraft:player_head'), 'ui/missing_item');
+// not a vanilla item: the generic icon
 assert.equal(iconFor('someaddon:laser'), 'ui/missing_item');
 // every path fits its field and uses only characters the wire format allows
 assert.ok(LONGEST_ICON <= ICON_W, `longest icon path (${LONGEST_ICON}) must fit the ${ICON_W}-byte field`);
@@ -166,6 +175,14 @@ const reference = {
 };
 const naked = { mainhand: null, offhand: null, head: null, chest: null, legs: null, feet: null, counts: new Map(), freeSlots: 36 };
 const builder = { ...naked, mainhand: stack('minecraft:cobblestone', 64), counts: new Map([['minecraft:cobblestone', 2304]]), freeSlots: 0 };
+const collector = {
+  ...naked,
+  mainhand: stack('minecraft:dragon_head', 1),
+  offhand: tool('minecraft:shield', 84, 336),
+  head: stack('minecraft:zombie_head', 1),
+  counts: new Map([['minecraft:dragon_head', 1], ['minecraft:zombie_head', 3], ['minecraft:shield', 1]]),
+  freeSlots: 30,
+};
 
 const entries = describe(reference);
 assert.deepEqual(entries.mainhand, { icon: 'items/diamond_sword', text: '100%', color: 'a' });
@@ -176,11 +193,13 @@ assert.deepEqual(entries.offhand, { icon: 'items/totem', text: '5', color: 'f' }
 assert.deepEqual(describe(builder).mainhand, { icon: 'blocks/cobblestone', text: '2304', color: 'f' });
 assert.deepEqual(entries.arrows, { icon: 'items/arrow', text: '144', color: 'f' });
 assert.equal(describe(naked).arrows, null);
+assert.deepEqual(describe(collector).offhand, { icon: 'bhud/crop_shield', text: '75%', color: 'b' });
+assert.deepEqual(describe(collector).head, { icon: 'bhud/crop_zombie_head', text: '3', color: 'f' });
 
 /* ---- wire format and HUD ---- */
 assert.deepEqual(entries.free, { text: '6', color: 'f' });
 const expectedBytes = Buffer.byteLength(PREFIX) + SLOTS.length * SLOT_W;
-const states = { reference, naked, builder };
+const states = { reference, collector, naked, builder };
 for (const removeAll of [false, true]) {
   // One HUD lives through all three states in turn, like a player changing gear.
   const screen = createHud(removeAll);
@@ -199,6 +218,9 @@ for (const removeAll of [false, true]) {
       assert.equal(shown[slot.key].visible, true);
       assert.equal(shown[slot.key].texture, `textures/${slot.icon ?? entry?.icon ?? 'bhud/empty'}`, `${label}/${slot.key} texture (removeAll=${removeAll})`);
       assert.equal(shown[slot.key].text, `\u00a7${entry ? entry.color : 'f'}${(entry ? entry.text : '').padStart(5)}`, `${label}/${slot.key} text (removeAll=${removeAll})`);
+      // Exactly the matching cut-out face shows over a cropped item's (transparent) icon, and none otherwise.
+      const crop = Object.keys(CROPS).find((id) => !slot.icon && entry?.icon === cropIcon(id));
+      assert.deepEqual(shown[slot.key].crops, crop ? [crop] : [], `${label}/${slot.key} crops (removeAll=${removeAll})`);
     }
   }
 }
@@ -231,5 +253,31 @@ const sources = [];
 assert.ok(sources.length > 0);
 // `source_control_name` resolves to the first control with that name anywhere on the HUD, so it must be unambiguous.
 for (const b of sources) assert.equal(names.get(b.source_control_name), 1, `control name "${b.source_control_name}" must be unique`);
+
+/* ---- cut-out icons for 3D-model items ---- */
+const rp = path.join(here, 'build', 'BlockhostArmorHUD_RP');
+for (const [id, crop] of Object.entries(CROPS)) {
+  // A transparent file under the cropped icon's name, so the image beneath the face is never the missing pattern.
+  assert.ok(fs.existsSync(path.join(rp, 'textures', `${cropIcon(id)}.png`)), `placeholder for ${id}`);
+  const [w, h] = crop.size ?? [16, 16];
+  assert.ok(w <= 16 && h <= 16, `${id} fits the icon box`);
+  // Same proportions as the face it shows, within a pixel.
+  assert.ok(Math.abs(w / h - crop.uv_size[0] / crop.uv_size[1]) * Math.max(w, h) <= 1, `${id} keeps its proportions`);
+}
+const cropControls = [];
+(function find(node) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) return node.forEach(find);
+  for (const [key, value] of Object.entries(node)) {
+    if (/_crop_/.test(key)) cropControls.push([key, value]);
+    find(value);
+  }
+})(hud);
+assert.equal(cropControls.length, Object.keys(CROPS).length * SLOTS.filter((s) => !s.icon).length);
+for (const [key, def] of cropControls) {
+  const crop = CROPS[key.replace(/^.*_crop_/, '')];
+  assert.equal(def.texture, `textures/${crop.texture}`);
+  assert.deepEqual([def.uv, def.uv_size], [crop.uv, crop.uv_size]);
+}
 
 console.log(`ok: ${SLOTS.length} slots, ${expectedBytes}-byte payload, HUD simulation and device rules verified`);

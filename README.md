@@ -159,7 +159,7 @@ Durability is a percentage coloured from green down to red. Empty slots show not
 **Good to know**
 
 - The HUD travels over the title channel, so an ordinary title (from `/title` or another add-on) disappears early if the HUD updates while it is showing.
-- Icons come from a table generated from Mojang's own block and item data (`generate-icons.mjs`), covering 1,616 of the 1,627 vanilla items. Blocks are drawn as one flat face rather than the 3D cube in the hotbar. Mob heads, banners, a few items with no texture file, and items from other add-ons show a question mark; shields show the slot outline. Leather armour is drawn undyed, and potions show the plain bottle.
+- Icons come from a table generated from Mojang's own block and item data (`generate-icons.mjs`), covering all 1,651 vanilla items of Bedrock 1.26.70. Blocks are drawn as one flat face rather than the 3D cube in the hotbar. Items the game draws as 3D models have no flat icon, so the HUD cuts one out of the model's texture: the face of the shield, of each mob head, and of a plain white banner (banner colours and patterns are not shown). Leather armour is drawn undyed, potions show the plain bottle, and items from other add-ons show a question mark.
 - On touch screens the right column sits just past the hotbar's "..." button.
 
 **Updating the add-on:** upload the new `.mcaddon` over the old one and restart. Each release has a higher pack version, which is what makes players' devices download the new resource pack instead of using their cached copy.
@@ -167,6 +167,7 @@ Durability is a percentage coloured from green down to red. Empty slots show not
 **Change or rebuild:** the sources are in `addons/armor-hud/src`. The HUD layout is generated, so positions and sizes are the constants at the top of `build.mjs`.
 
 ```bash
+# Node 22 or newer
 node addons/armor-hud/generate-icons.mjs --refresh   # only after a game update: rebuilds the icon table from Mojang's data
 node addons/armor-hud/build.mjs   # writes the .mcaddon (needs the zip command)
 node addons/armor-hud/test.mjs    # checks the script logic and the generated HUD expressions

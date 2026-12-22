@@ -10,11 +10,14 @@
 //   - A property_bag default is not seen by other controls, so the helper holds nothing until the first title.
 //   - Building the texture path from a long expression in a single binding leaves the image on the missing-texture
 //     pattern. Cutting out the name and prefixing `textures/` must be two bindings.
+// Not yet confirmed on a device (Armor HUD 1.4): the cut-out icons for 3D-model items (CROPS in layout.js), drawn with
+// a fixed texture plus `uv`/`uv_size` and shown by comparing the icon field. If they fail, the slot stays blank:
+// the icon underneath is a transparent file.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ICON_W, PAD, PREFIX, SLOTS, SLOT_W } from './src/behavior/scripts/layout.js';
+import { CROPS, ICON_W, PAD, PREFIX, SLOTS, SLOT_W, cropIcon } from './src/behavior/scripts/layout.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, 'blockhost-armor-hud.mcaddon');
@@ -66,14 +69,32 @@ function row(slot, index) {
   // Icons sit on the outside and numbers next to the hotbar: icon then number on the left, number then icon on the right.
   const iconSide = slot.side === 'left' ? 'left_middle' : 'right_middle';
   const icon = { type: 'image', size: [ICON, ICON], layer: 2, anchor_from: iconSide, anchor_to: iconSide };
+  const iconField = fromData(trimmed(slice(start, start + ICON_W)), '#icon');
+  const crops = [];
   if (slot.icon) {
     icon.texture = `textures/${slot.icon}`;
   } else {
     icon.texture = '#texture';
-    icon.bindings = [
-      fromData(trimmed(slice(start, start + ICON_W)), '#icon'),
-      { binding_type: 'view', source_property_name: "('textures/' + #icon)", target_property_name: '#texture' },
-    ];
+    icon.bindings = [iconField, { binding_type: 'view', source_property_name: "('textures/' + #icon)", target_property_name: '#texture' }];
+    // 3D-model items: the face cut out of the model texture, centred in the icon box, shown only for that item.
+    for (const [id, crop] of Object.entries(CROPS)) {
+      const [w, h] = crop.size ?? [ICON, ICON];
+      const inset = Math.floor((ICON - w) / 2);
+      crops.push({
+        [`bhud_${slot.key}_crop_${id}`]: {
+          type: 'image',
+          texture: `textures/${crop.texture}`,
+          uv: crop.uv,
+          uv_size: crop.uv_size,
+          size: [w, h],
+          layer: 3,
+          anchor_from: iconSide,
+          anchor_to: iconSide,
+          offset: [slot.side === 'left' ? inset : -inset, 0],
+          bindings: [iconField, { binding_type: 'view', source_property_name: `(#icon = '${cropIcon(id)}')`, target_property_name: '#visible' }],
+        },
+      });
+    }
   }
   return {
     [`bhud_${slot.key}`]: {
@@ -100,6 +121,7 @@ function row(slot, index) {
             bindings: [fromData(slice(start + ICON_W, start + SLOT_W), '#text')],
           },
         },
+        ...crops,
       ],
     },
   };
@@ -144,6 +166,9 @@ fs.rmSync(stage, { recursive: true, force: true });
 fs.cpSync(path.join(here, 'src', 'behavior'), path.join(stage, 'BlockhostArmorHUD_BP'), { recursive: true });
 fs.cpSync(path.join(here, 'src', 'resource'), path.join(stage, 'BlockhostArmorHUD_RP'), { recursive: true });
 fs.mkdirSync(path.join(stage, 'BlockhostArmorHUD_RP', 'ui'), { recursive: true });
+// The icon under each cut-out face: transparent, so a slot is blank rather than the missing-texture pattern.
+const empty = path.join(stage, 'BlockhostArmorHUD_RP', 'textures', 'bhud', 'empty.png');
+for (const id of Object.keys(CROPS)) fs.copyFileSync(empty, path.join(stage, 'BlockhostArmorHUD_RP', 'textures', `${cropIcon(id)}.png`));
 fs.writeFileSync(path.join(stage, 'BlockhostArmorHUD_RP', 'ui', 'hud_screen.json'), JSON.stringify(hudScreen, null, 2) + '\n');
 
 fs.rmSync(OUT, { force: true });
