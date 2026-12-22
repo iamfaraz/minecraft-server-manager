@@ -38,7 +38,7 @@ export const SCOPES: ScopeInfo[] = [
   { id: 'downloads:read', group: 'Downloads', label: 'See downloads', description: 'What the manager is downloading and recent download history.', risk: 'harmless', examples: ['GET /api/v1/downloads'] },
   { id: 'downloads:control', group: 'Downloads', label: 'Control downloads', description: 'Cancel and retry downloads, clear history.', risk: 'changes', examples: ['POST /api/downloads/tasks/{id}/cancel'] },
   { id: 'network:read', group: 'Network', label: 'See network', description: 'playit tunnels and the port overview.', risk: 'harmless', global: true, examples: ['GET /api/playit', 'GET /api/ports'] },
-  { id: 'network:manage', group: 'Network', label: 'Manage network', description: 'Turn playit on or off, create and remove tunnels, and run the console broadcast.', risk: 'changes', global: true, examples: ['POST /api/playit/enable', 'POST /api/servers/{id}/tunnel'] },
+  { id: 'network:manage', group: 'Network', label: 'Manage network', description: 'Turn playit on or off, create and remove tunnels, run the console broadcast and update its broadcaster.', risk: 'changes', global: true, examples: ['POST /api/playit/enable', 'POST /api/servers/{id}/tunnel'] },
   { id: 'system:read', group: 'System', label: 'See system', description: 'Host CPU, memory and disk, Java runtimes and storage use.', risk: 'harmless', global: true, examples: ['GET /api/v1/system', 'GET /api/storage'] },
   { id: 'system:manage', group: 'System', label: 'Clean up storage', description: 'Delete download caches, icons and unused Java runtimes.', risk: 'changes', global: true, examples: ['DELETE /api/storage/cache'] },
 ];
@@ -163,6 +163,10 @@ export const ROUTE_SCOPES: Record<string, string> = {
   'POST /api/servers/:id/broadcast': 'network:manage',
   'POST /api/servers/:id/broadcast/restart': 'network:manage',
   'POST /api/servers/:id/broadcast/signout': 'network:manage',
+  'GET /api/broadcaster': 'network:read',
+  'POST /api/broadcaster/check': 'network:read',
+  'POST /api/broadcaster/update': 'network:manage',
+  'POST /api/broadcaster/revert': 'network:manage',
   // system
   'GET /api/system': 'system:read',
   'GET /api/storage': 'system:read',

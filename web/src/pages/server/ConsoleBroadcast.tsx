@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Copy, ExternalLink, Gamepad2, LogOut, RotateCw } from 'lucide-react';
+import { ArrowUpCircle, Copy, ExternalLink, Gamepad2, LogOut, RefreshCw, RotateCcw, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../lib/api';
-import { copy } from '../../lib/format';
+import { copy, timeAgo } from '../../lib/format';
 import type { ServerSummary, WsEvent } from '../../lib/types';
 import { useWsEvent } from '../../lib/ws';
 import { Card, Spinner, Toggle } from '../../components/ui';
@@ -22,6 +22,20 @@ export interface BroadcastStatus {
   warning: string | null;
   version: string;
   log: string[];
+}
+
+export interface BroadcasterVersion {
+  installed: string;
+  source: 'bundled' | 'downloaded';
+  bundled: string;
+  installedAt: string | null;
+  latest: { version: string; name: string | null; publishedAt: string | null; url: string; checkedAt: string } | null;
+  updateAvailable: boolean;
+  checkError: string | null;
+  outdated: number;
+  running: number;
+  updating: boolean;
+  repoUrl: string;
 }
 
 const STATE: Record<BroadcastStatus['state'], { label: string; cls: string }> = {
@@ -140,6 +154,7 @@ export function ConsoleBroadcast({ s }: { s: ServerSummary }) {
               </button>
             </div>
           )}
+          {b.enabled && <BroadcasterUpdate />}
           {showLog && b.enabled && <pre className="max-h-56 overflow-auto rounded-xl border border-line bg-black/30 p-3 font-mono text-[11px] leading-relaxed text-muted">{b.log.length ? b.log.join('\n') : 'No output yet.'}</pre>}
 
           <p className="text-xs text-muted">
@@ -147,10 +162,94 @@ export function ConsoleBroadcast({ s }: { s: ServerSummary }) {
             <a className="text-accent hover:underline" href="https://github.com/MCXboxBroadcast/Broadcaster" target="_blank" rel="noreferrer">
               MCXboxBroadcast
             </a>{' '}
-            {b.version}. It emulates parts of a game client on Xbox Live, so its authors recommend an alternate account. Players on your network connect straight to this machine; remote players also need the server's UDP port reachable from the internet.
+            build {b.version}. It emulates parts of a game client on Xbox Live, so its authors recommend an alternate account. Players on your network connect straight to this machine; remote players also need the server's UDP port reachable from the internet.
           </p>
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Installed MCXboxBroadcast build, the newest one on GitHub, and a one-tap update that restarts every running
+ * broadcaster on it. The build is shared by all servers, so updating here updates them all.
+ */
+function BroadcasterUpdate() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  // check=1 lets the server ask GitHub; it reuses the answer for 10 minutes, so every card opening is cheap.
+  const q = useQuery({ queryKey: ['broadcaster'], queryFn: () => api.get<BroadcasterVersion>('/api/broadcaster?check=1'), staleTime: 60_000, retry: false });
+  useWsEvent((ev: WsEvent) => {
+    if (ev.type === 'broadcast') qc.invalidateQueries({ queryKey: ['broadcaster'] });
+  });
+  const check = useMutation({
+    mutationFn: () => api.post<BroadcasterVersion>('/api/broadcaster/check'),
+    onSuccess: (d) => {
+      qc.setQueryData(['broadcaster'], d);
+      if (d.checkError) toast.error(d.checkError);
+      else if (!d.updateAvailable) toast.success(`MCXboxBroadcast ${d.installed} is the newest build`);
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const change = useMutation({
+    mutationFn: (a: 'update' | 'revert') => api.post<BroadcasterVersion & { restarted: number }>(`/api/broadcaster/${a}`),
+    onSuccess: (d, a) => {
+      qc.setQueryData(['broadcaster'], d);
+      qc.invalidateQueries({ queryKey: ['broadcast'] });
+      const what = a === 'update' ? `Updated MCXboxBroadcast to build ${d.installed}` : `Back on bundled build ${d.installed}`;
+      toast.success(d.restarted ? `${what}; restarted ${d.restarted} broadcast${d.restarted === 1 ? '' : 's'}.` : `${what}. Broadcasts use it when they next start.`);
+    },
+    onError: (e) => {
+      toast.error((e as Error).message);
+      qc.invalidateQueries({ queryKey: ['broadcaster'] });
+    },
+  });
+
+  const v = q.data;
+  if (!v) return q.isError ? <p className="text-xs text-rose-300">Could not read the MCXboxBroadcast version: {(q.error as Error).message}</p> : null;
+  const busy = change.isPending || v.updating;
+
+  return (
+    <div className="space-y-2 rounded-xl border border-line bg-white/[0.02] p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted">
+          MCXboxBroadcast <span className="font-mono text-ink">build {v.installed}</span>
+          {v.source === 'bundled' ? ' (bundled with Blockhost)' : ` (updated ${timeAgo(v.installedAt)})`}
+        </span>
+        <span className="ml-auto flex flex-wrap gap-2">
+          {v.updateAvailable && v.latest ? (
+            <button className="btn-primary btn-sm" disabled={busy} onClick={() => change.mutate('update')} title="Downloads the new build, then restarts every running broadcast on it">
+              {change.isPending && change.variables === 'update' ? <Spinner /> : <ArrowUpCircle className="size-3.5" />} Update to build {v.latest.version} and restart
+            </button>
+          ) : (
+            <button className="btn-secondary btn-sm" disabled={busy || check.isPending} onClick={() => check.mutate()}>
+              {check.isPending ? <Spinner /> : <RefreshCw className="size-3.5" />} Check for updates
+            </button>
+          )}
+          {v.source === 'downloaded' && (
+            <button
+              className="btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => confirm(`Go back to build ${v.bundled}, bundled with Blockhost? Running broadcasts restart.`) && change.mutate('revert')}
+            >
+              {change.isPending && change.variables === 'revert' ? <Spinner /> : <RotateCcw className="size-3.5" />} Use bundled build {v.bundled}
+            </button>
+          )}
+        </span>
+      </div>
+      {v.updateAvailable && v.latest && (
+        <p className="text-amber-300">
+          Build {v.latest.version} is out on{' '}
+          <a className="underline hover:text-amber-200" href={v.latest.url} target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+          {v.latest.publishedAt ? ` (released ${timeAgo(v.latest.publishedAt)})` : ''}. Updating applies to every server's broadcast, which goes offline for a few seconds while it restarts.
+        </p>
+      )}
+      {!v.updateAvailable && v.latest && !v.checkError && <p className="text-muted">Newest build. Checked {timeAgo(v.latest.checkedAt)}.</p>}
+      {v.checkError && <p className="text-amber-300">{v.checkError}</p>}
+      {busy && <p className="text-sky-300">Updating MCXboxBroadcast… follow the download in the Downloads panel.</p>}
+      {!busy && v.outdated > 0 && <p className="text-amber-300">{v.outdated} running broadcast{v.outdated === 1 ? ' is' : 's are'} still on an older build; restart {v.outdated === 1 ? 'it' : 'them'} to switch.</p>}
+    </div>
   );
 }

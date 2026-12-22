@@ -6,6 +6,21 @@ import { config } from './config.js';
 import { bus } from './events.js';
 import { withTask } from './downloads.js';
 import { downloadTo, exists, rmrf, stripAnsi, PropertiesFile, HttpError } from './util.js';
+import {
+  BUNDLED_JAR,
+  BUNDLED_VERSION,
+  REPO,
+  clearActive,
+  downloadUrlFor,
+  fetchLatest,
+  isNewer,
+  jarPathFor,
+  looksLikeJar,
+  pruneBuilds,
+  readActive,
+  writeActive,
+  type LatestRelease,
+} from './broadcasterVersion.js';
 import { ensureJava } from './versions/runtime.js';
 import type { ServerInstance } from './servers/instance.js';
 import type { ServerRecord } from './servers/types.js';
@@ -18,9 +33,9 @@ import type { ServerRecord } from './servers/types.js';
  * the server as that account's joinable session; friends of the account see it in the Friends tab. Joins are
  * relayed to the server's NetherNet signaling, so the server must use transport=nethernet.
  */
-const MCXB_VERSION = process.env.MCSM_MCXB_VERSION || '162';
 const CONFIG_VERSION = 9;
-const BUNDLED_JAR = '/opt/mcxboxbroadcast/MCXboxBroadcastStandalone.jar';
+/** How long a GitHub answer is reused before "Check for updates" asks again. */
+const LATEST_TTL_MS = 10 * 60_000;
 
 export type BroadcastState = 'off' | 'waiting' | 'installing' | 'starting' | 'auth' | 'online' | 'error';
 
@@ -35,8 +50,26 @@ export interface BroadcastStatus {
   signedIn: boolean;
   error: string | null;
   warning: string | null;
+  /** Build this server's broadcaster process runs (the installed build when it is not running). */
   version: string;
   log: string[];
+}
+
+/** The one MCXboxBroadcast build every server's broadcaster uses, and the newest one on GitHub. */
+export interface BroadcasterVersion {
+  installed: string;
+  /** bundled: the jar in the Docker image; downloaded: a newer build fetched from GitHub. */
+  source: 'bundled' | 'downloaded';
+  bundled: string;
+  installedAt: string | null;
+  latest: (LatestRelease & { checkedAt: string }) | null;
+  updateAvailable: boolean;
+  checkError: string | null;
+  /** Broadcasters running a build other than `installed` (restart them to switch). */
+  outdated: number;
+  running: number;
+  updating: boolean;
+  repoUrl: string;
 }
 
 interface Running {
@@ -50,14 +83,19 @@ interface Running {
   log: string[];
   stopping: boolean;
   restartTimer: NodeJS.Timeout | null;
+  /** Build the current process was started from. */
+  version: string | null;
 }
 
-const fresh = (): Running => ({ proc: null, state: 'off', authUrl: null, authCode: null, gamertag: null, error: null, warning: null, log: [], stopping: false, restartTimer: null });
+const fresh = (): Running => ({ proc: null, state: 'off', authUrl: null, authCode: null, gamertag: null, error: null, warning: null, log: [], stopping: false, restartTimer: null, version: null });
 const yamlStr = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 class BroadcasterService {
   private items = new Map<string, Running>();
   private lookup: ((id: string) => ServerInstance | undefined) | null = null;
+  private all: (() => ServerInstance[]) | null = null;
+  private latest: { at: number; release: LatestRelease | null; error: string | null } | null = null;
+  private updating: Promise<unknown> | null = null;
 
   dir(id: string) {
     return path.join(config.serversDir, id, 'broadcaster');
@@ -66,6 +104,7 @@ class BroadcasterService {
   /** Wire into server lifecycle: start with the server, stop with it. */
   init(lookup: (id: string) => ServerInstance | undefined, all: () => ServerInstance[]) {
     this.lookup = lookup;
+    this.all = all;
     bus.on('event', (ev: any) => {
       if (ev.type !== 'server.state') return;
       const inst = lookup(ev.id);
@@ -133,23 +172,128 @@ class BroadcasterService {
       signedIn: await this.signedIn(inst.id),
       error: r.error,
       warning: r.warning,
-      version: MCXB_VERSION,
+      version: (r.proc && r.version) || (await this.installed()).version,
       log: r.log.slice(-80),
     };
   }
 
-  private async ensureJar(id: string): Promise<string> {
-    if (await exists(BUNDLED_JAR)) return BUNDLED_JAR;
-    const local = path.join(config.runtimesDir, 'mcxboxbroadcast', MCXB_VERSION, 'MCXboxBroadcastStandalone.jar');
-    if (await exists(local)) return local;
+  /** The build new broadcaster processes start from: a downloaded update if there is one, else the bundled build. */
+  private async installed(): Promise<{ version: string; source: 'bundled' | 'downloaded'; installedAt: string | null }> {
+    const a = await readActive();
+    if (a) return { version: a.version, source: 'downloaded', installedAt: a.installedAt };
+    return { version: BUNDLED_VERSION, source: 'bundled', installedAt: null };
+  }
+
+  private async ensureJar(id: string): Promise<{ jar: string; version: string }> {
+    const a = await readActive();
+    if (a) return { jar: jarPathFor(a.version), version: a.version };
+    if (await exists(BUNDLED_JAR)) return { jar: BUNDLED_JAR, version: BUNDLED_VERSION };
+    const local = jarPathFor(BUNDLED_VERSION);
+    if (await exists(local)) return { jar: local, version: BUNDLED_VERSION };
     const r = this.item(id);
     r.state = 'installing';
     this.publish(id);
-    this.push(id, `[Blockhost] Downloading MCXboxBroadcast ${MCXB_VERSION}`);
-    const url = `https://github.com/MCXboxBroadcast/Broadcaster/releases/download/${MCXB_VERSION}/MCXboxBroadcastStandalone.jar`;
-    const get = (): Promise<void> => withTask({ label: 'Xbox broadcaster', kind: 'system', serverId: id, retry: get }, (ctx) => downloadTo(url, local, undefined, ctx));
+    this.push(id, `[Blockhost] Downloading MCXboxBroadcast ${BUNDLED_VERSION}`);
+    const get = (): Promise<void> => withTask({ label: 'Xbox broadcaster', kind: 'system', serverId: id, retry: get }, (ctx) => downloadTo(downloadUrlFor(BUNDLED_VERSION), local, undefined, ctx));
     await get();
-    return local;
+    return { jar: local, version: BUNDLED_VERSION };
+  }
+
+  /* ---------------- Version and updates (shared by every server) ---------------- */
+
+  private async latestRelease(force: boolean): Promise<{ release: LatestRelease | null; error: string | null; at: number }> {
+    if (!force && this.latest && Date.now() - this.latest.at < LATEST_TTL_MS) return this.latest;
+    try {
+      this.latest = { at: Date.now(), release: await fetchLatest(), error: null };
+    } catch (e) {
+      // Keep the last good answer, but say the check failed
+      this.latest = { at: Date.now(), release: this.latest?.release ?? null, error: `Could not check GitHub: ${(e as Error).message}` };
+    }
+    return this.latest;
+  }
+
+  private servers(): ServerInstance[] {
+    return this.all?.() ?? [];
+  }
+
+  /** Installed build, and (when `check` is set, or a recent answer is cached) the newest build on GitHub. */
+  async versionInfo(check: 'cached' | 'auto' | 'force' = 'cached'): Promise<BroadcasterVersion> {
+    const inst = await this.installed();
+    const latest = check === 'cached' ? this.latest : await this.latestRelease(check === 'force');
+    const release = latest?.release ?? null;
+    const procs = [...this.items.values()].filter((r) => r.proc);
+    return {
+      installed: inst.version,
+      source: inst.source,
+      bundled: BUNDLED_VERSION,
+      installedAt: inst.installedAt,
+      latest: release && latest ? { ...release, checkedAt: new Date(latest.at).toISOString() } : null,
+      updateAvailable: !!release && isNewer(release.version, inst.version),
+      checkError: latest?.error ?? null,
+      outdated: procs.filter((r) => r.version && r.version !== inst.version).length,
+      running: procs.length,
+      updating: !!this.updating,
+      repoUrl: `https://github.com/${REPO}`,
+    };
+  }
+
+  /** Restart every broadcaster that is running, so each picks up the installed build. Returns how many restarted. */
+  private async restartRunning(): Promise<number> {
+    const targets = this.servers().filter((i) => this.items.get(i.id)?.proc || (i.rec.broadcast?.enabled && i.state === 'running'));
+    await Promise.all(targets.map((i) => this.restart(i).catch(() => {})));
+    return targets.length;
+  }
+
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.updating) throw new HttpError(409, 'An MCXboxBroadcast update is already running');
+    const p = fn().finally(() => {
+      this.updating = null;
+      for (const i of this.servers()) if (i.rec.broadcast?.enabled) this.publish(i.id);
+    });
+    this.updating = p;
+    return p;
+  }
+
+  /**
+   * Download the newest build from GitHub, make it the installed one, and restart running broadcasters on it.
+   * The old build stays in place until the new jar has fully downloaded and looks valid.
+   */
+  async update(): Promise<BroadcasterVersion & { restarted: number }> {
+    const restarted = await this.exclusive(async () => {
+      const { release, error } = await this.latestRelease(true);
+      if (!release) throw new HttpError(502, error || 'Could not find the latest MCXboxBroadcast release');
+      const cur = await this.installed();
+      if (!isNewer(release.version, cur.version)) throw new HttpError(409, `MCXboxBroadcast ${cur.version} is already the newest build`);
+      const dest = jarPathFor(release.version);
+      if (!(await looksLikeJar(dest))) {
+        await rmrf(dest);
+        const get = (): Promise<void> => withTask({ label: `Xbox broadcaster ${release.version}`, kind: 'system', retry: get }, (ctx) => downloadTo(downloadUrlFor(release.version), dest, undefined, ctx));
+        await get();
+        if (!(await looksLikeJar(dest))) {
+          await rmrf(path.dirname(dest));
+          throw new HttpError(502, `The download of MCXboxBroadcast ${release.version} is not a valid jar; kept ${cur.version}`);
+        }
+      }
+      await writeActive(release.version);
+      for (const i of this.servers()) if (this.items.get(i.id)?.proc) this.push(i.id, `[Blockhost] Updating MCXboxBroadcast ${cur.version} → ${release.version}`);
+      const n = await this.restartRunning();
+      await pruneBuilds(release.version).catch(() => {});
+      return n;
+    });
+    // Read after the lock is released, so the answer does not still say "updating"
+    return { ...(await this.versionInfo('cached')), restarted };
+  }
+
+  /** Go back to the build bundled in the Docker image and restart running broadcasters on it. */
+  async revert(): Promise<BroadcasterVersion & { restarted: number }> {
+    const restarted = await this.exclusive(async () => {
+      if (!(await exists(BUNDLED_JAR))) throw new HttpError(409, 'This image has no bundled MCXboxBroadcast build to go back to');
+      await clearActive();
+      const n = await this.restartRunning();
+      await pruneBuilds(null).catch(() => {});
+      return n;
+    });
+    return { ...(await this.versionInfo('cached')), restarted };
   }
 
   /** Create or patch config.yml so joins are relayed to this server. */
@@ -232,14 +376,15 @@ config-version: ${CONFIG_VERSION}
     r.warning = null;
     r.stopping = false;
     try {
-      const jar = await this.ensureJar(id);
+      const { jar, version } = await this.ensureJar(id);
       const java = await ensureJava(21);
       await this.writeConfig(inst);
       r.state = 'starting';
       this.publish(id);
-      this.push(id, `[Blockhost] Starting MCXboxBroadcast ${MCXB_VERSION} → 127.0.0.1:${this.targetPort(inst.rec)}${inst.rec.edition === 'java' ? ' (Geyser)' : ''}`);
+      this.push(id, `[Blockhost] Starting MCXboxBroadcast ${version} → 127.0.0.1:${this.targetPort(inst.rec)}${inst.rec.edition === 'java' ? ' (Geyser)' : ''}`);
       const proc = spawn(java.path, ['-Xmx256M', '-jar', jar], { cwd: this.dir(id), env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' }, stdio: ['pipe', 'pipe', 'pipe'] });
       r.proc = proc;
+      r.version = version;
       let skipping = 0;
       const onLine = (raw: string) => {
         const line = stripAnsi(raw).replace(/\[m/g, '').trimEnd();

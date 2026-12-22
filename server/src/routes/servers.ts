@@ -129,6 +129,11 @@ export async function serverRoutes(app: FastifyInstance) {
   });
 
   /* ---------------- Console broadcast (Xbox Live) ---------------- */
+  // The MCXboxBroadcast build is shared by every server: see it, check GitHub, update or go back to the bundled build.
+  app.get<{ Querystring: { check?: string } }>('/api/broadcaster', async (req) => broadcaster.versionInfo(req.query.check === '1' ? 'auto' : 'cached'));
+  app.post('/api/broadcaster/check', async () => broadcaster.versionInfo('force'));
+  app.post('/api/broadcaster/update', async () => broadcaster.update());
+  app.post('/api/broadcaster/revert', async () => broadcaster.revert());
   app.get<{ Params: { id: string } }>('/api/servers/:id/broadcast', async (req) => broadcaster.status(manager.get(req.params.id)));
   app.post<{ Params: { id: string }; Body: { enabled: boolean; switchTransport?: boolean } }>('/api/servers/:id/broadcast', async (req) => {
     const inst = manager.get(req.params.id);
