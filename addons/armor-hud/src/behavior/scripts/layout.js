@@ -35,3 +35,26 @@ export const SLOTS = [
   { key: 'feet', side: 'right', row: 2 },
   { key: 'free', side: 'right', row: 3, icon: 'items/bundle' },
 ];
+
+/**
+ * Items the game draws as 3D models, so there is no flat icon file for them. Their HUD icon is cut out of the
+ * model's own texture in the player's game: `uv` and `uv_size` pick the face, in texture pixels, from the model's
+ * box UVs (Mojang's geometry files). `size` keeps the face's proportions inside the 16x16 icon box.
+ * The script sends `cropIcon(id)` for these; the resource pack ships a transparent file under that name, and the
+ * HUD lays the cut-out face over it.
+ */
+export const CROPS = {
+  shield: { texture: 'entity/shield', uv: [1, 1], uv_size: [12, 22], size: [9, 16] },
+  skeleton_skull: { texture: 'entity/skulls/skeleton', uv: [8, 8], uv_size: [8, 8] },
+  wither_skeleton_skull: { texture: 'entity/skulls/wither_skeleton', uv: [8, 8], uv_size: [8, 8] },
+  zombie_head: { texture: 'entity/skulls/zombie', uv: [8, 8], uv_size: [8, 8] },
+  creeper_head: { texture: 'entity/skulls/creeper', uv: [8, 8], uv_size: [8, 8] },
+  player_head: { texture: 'entity/steve', uv: [8, 8], uv_size: [8, 8] },
+  piglin_head: { texture: 'entity/piglin/piglin', uv: [8, 8], uv_size: [10, 8], size: [16, 13] },
+  dragon_head: { texture: 'entity/dragon/dragon', uv: [128, 46], uv_size: [16, 16] },
+  // The plain (white) banner: the item does not tell the script its colours or patterns.
+  banner: { texture: 'entity/banner/banner_base', uv: [1, 1], uv_size: [20, 40], size: [8, 16] },
+};
+
+/** Icon field value for a cropped item, e.g. `bhud/crop_shield`. */
+export const cropIcon = (id) => `bhud/crop_${id}`;
