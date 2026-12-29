@@ -167,8 +167,8 @@ const tools: Tool[] = [
       const bridge = await bridgeStatus(i);
       let measurement: unknown = null;
       let hint: string | null = null;
-      if (!bridge.installed) hint = 'The Blockhost Bridge is not installed on this server, so its tick rate cannot be measured. Install it in Blockhost: Players tab, open any player\'s Inventory; it takes effect at the next restart.';
-      else if (bridge.outdated) hint = 'The Blockhost Bridge on this server is older than 1.1 and cannot measure the tick rate. Update it in Blockhost: Players tab, open any player\'s Inventory; it takes effect at the next restart.';
+      if (!bridge.installed) hint = 'The Blockhost Bridge is not installed on this server, so its tick rate cannot be measured. Install it from the server\'s Overview page in Blockhost (or install_bedrock_bridge if the token allows); it takes effect at the next restart.';
+      else if (bridge.outdated) hint = 'The Blockhost Bridge on this server is older than 1.1 and cannot measure the tick rate. Update it from the server\'s Overview page in Blockhost (or install_bedrock_bridge if the token allows); it takes effect at the next restart.';
       else if (i.state === 'running' && !bridge.ready) hint = 'The bridge is installed but has not reported in yet (it starts with the world). If this persists, restart the server.';
       if (measure && bridge.ready) measurement = await bridgePerf(i, { entities: false }).then((r) => r.tick).catch((e) => ({ error: (e as Error).message }));
       return { server: i.rec.name, edition: 'bedrock', state: i.state, budgetMsPerTick: 50, measurement, bridge, hint, stalls: lag, note: 'A stall is one tick that took over a second. tps below 20 or p95 above 50 ms means players feel lag.' };

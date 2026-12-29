@@ -11,6 +11,7 @@ import { useToast } from '../../components/Toast';
 import { useServerStart } from '../../components/PortConflict';
 import { Overview } from './Overview';
 import { Console } from './Console';
+import { Performance } from './Performance';
 import { Players } from './Players';
 import { Settings } from './Settings';
 import { Versions } from './Versions';
@@ -21,6 +22,7 @@ import { Files } from './Files';
 const TABS = [
   { to: '', label: 'Overview' },
   { to: 'console', label: 'Console' },
+  { to: 'performance', label: 'Performance' },
   { to: 'players', label: 'Players' },
   { to: 'addons', label: 'Addons' },
   { to: 'backups', label: 'Backups' },
@@ -172,6 +174,7 @@ export function ServerPage() {
       <Routes>
         <Route index element={<Overview s={s} />} />
         <Route path="console" element={<Console s={s} />} />
+        <Route path="performance" element={<Performance s={s} />} />
         <Route path="players" element={<Players s={s} />} />
         <Route path="addons" element={<Addons s={s} />} />
         <Route path="backups" element={<Backups s={s} />} />

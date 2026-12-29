@@ -63,6 +63,9 @@ export const ROUTE_SCOPES: Record<string, string> = {
   // servers
   'GET /api/servers': 'servers:read',
   'GET /api/alerts': 'servers:read',
+  'GET /api/servers/:id/perf': 'servers:read',
+  'GET /api/servers/:id/perf/entities': 'servers:read',
+  'GET /api/servers/:id/perf/threads': 'servers:read',
   'POST /api/servers': 'servers:create',
   'GET /api/servers/:id': 'servers:read',
   'PATCH /api/servers/:id': 'servers:settings',
