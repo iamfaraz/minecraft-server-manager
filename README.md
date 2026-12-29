@@ -197,11 +197,11 @@ It works for players who are online and for players who are not, on both edition
 - Bedrock players who have not joined since the helper was installed have nothing on record yet; you can still queue changes for them.
 - Item pictures are downloaded on first use from Mojang's public resource pack samples on GitHub and cached under `data/cache/icons`. Skins come from Mojang, or from GeyserMC's skin service for Bedrock accounts, which means the player's account id is sent to that service to look the skin up. Without internet the editor still works and shows initials instead.
 
-## AI monitoring (MCP)
+## AI monitoring and control (MCP)
 
-Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can watch your servers and work out what to optimize. The endpoint is `/api/mcp` (Streamable HTTP). It takes an access token, never the browser login, and every tool only reads.
+Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can watch your servers, work out what to optimize and, if you allow it, apply the fix. The endpoint is `/api/mcp` (Streamable HTTP). It takes an access token, never the browser login. Each tool needs a token permission, checked per server like the HTTP API; tools that change things are listed only when the token has their permission, and MCP clients ask you before each one.
 
-1. Under **API access**, create a token with the **AI assistant (MCP)** preset (see servers, players, console, mods, files and system; nothing that changes anything).
+1. Under **API access**, create a token with the **AI assistant (MCP)** preset (read only: servers, players, console, mods, files and system), or **AI assistant that can act (MCP)** to also let it start and stop servers, run commands, change `server.properties`, take backups and manage players.
 2. Connect, for example in Claude Code:
 
    ```sh
@@ -222,6 +222,15 @@ Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) se
 | `get_config_files` | Java: `bukkit.yml`, `spigot.yml`, Paper, Purpur, Forge and common performance-mod configs |
 | `list_addons` | Mods and plugins, or Bedrock behaviour and resource packs |
 | `get_system` | Host CPU, load, memory, container limits and disk |
+
+| Tool that changes things | What it does | Permission |
+| --- | --- | --- |
+| `start_server`, `stop_server`, `restart_server` | Start, stop or restart, waiting until the server is running | Start and stop |
+| `run_command` | Run a console command and return the next 2 seconds of output | Run console commands |
+| `update_server_properties` | Change `server.properties` (ports and level name refused), returning old and new values | Change settings |
+| `create_backup` | Take a world or full backup now | Take backups |
+| `manage_player` | Allowlist, op, deop, kick, ban or pardon a player | Manage players |
+| `install_bedrock_bridge` | Install or update the Blockhost Bridge on a Bedrock server | Change mods and modpacks |
 
 **Tick rate.** On Java the server is asked directly (`tps`/`mspt` on Paper and Purpur, `tick query` on vanilla, Fabric and Quilt 1.20.3+, `forge tps`/`neoforge tps`), with the replies kept out of the console, and every *Can't keep up!* warning is counted. Bedrock has no such command, so the **Blockhost Bridge** (1.1 or newer, see above) times every tick from inside the game. It reports any tick over a second as a lag spike, and it can count entities on request. If a server still runs Bridge 1.0, the inventory dialog offers **Update the helper**, which takes effect at the next restart. Per-thread CPU needs a Linux host.
 

@@ -53,6 +53,7 @@ export const PRESETS: { id: string; label: string; description: string; scopes: 
   { id: 'home-assistant', label: 'Home Assistant', description: 'Sensors for status and players, buttons for start/stop.', scopes: ['servers:read', 'players:read', 'servers:power', 'system:read'] },
   { id: 'script', label: 'Script', description: 'Nothing ticked: choose what the script needs.', scopes: [] },
   { id: 'mcp', label: 'AI assistant (MCP)', description: 'Read-only monitoring for an AI assistant over MCP: stats, tick rate, logs, settings, add-ons and configs. Nothing that changes a server.', scopes: ['servers:read', 'players:read', 'console:read', 'content:read', 'files:read', 'system:read'] },
+  { id: 'mcp-admin', label: 'AI assistant that can act (MCP)', description: 'Everything in the read-only AI preset, plus starting and stopping servers, console commands, server.properties, backups, players and the Bedrock Bridge. Your MCP client asks before each change.', scopes: ['servers:read', 'players:read', 'console:read', 'content:read', 'files:read', 'system:read', 'servers:power', 'console:write', 'servers:settings', 'backups:create', 'players:manage', 'content:write'] },
   { id: 'phone', label: 'Phone app', description: 'Everything the web app can do.', scopes: SCOPES.map((s) => s.id) },
 ];
 

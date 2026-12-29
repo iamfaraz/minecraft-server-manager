@@ -20,9 +20,11 @@ export interface ToolDef<C> {
   title: string;
   description: string;
   inputSchema: JsonSchema;
-  /** Every tool here only reads. Hints let clients run them without asking each time. */
+  /** Tools are read-only unless they say otherwise. Hints let clients run read-only tools without asking each time. */
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
   run(args: Record<string, unknown>, ctx: C): Promise<unknown>;
+  /** Whether this caller can use the tool at all; tools it cannot use are left out of tools/list. */
+  available?(ctx: C): boolean;
 }
 
 export interface PromptDef {
@@ -83,7 +85,7 @@ async function handleOne<C>(info: McpServerInfo<C>, msg: Message, ctx: C): Promi
       return ok(id, {});
     case 'tools/list':
       return ok(id, {
-        tools: info.tools.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, ...t.annotations } })),
+        tools: info.tools.filter((t) => t.available?.(ctx) ?? true).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, ...t.annotations } })),
       });
     case 'tools/call': {
       const tool = info.tools.find((t) => t.name === params.name);
