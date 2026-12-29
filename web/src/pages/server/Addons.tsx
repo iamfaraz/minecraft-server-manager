@@ -12,6 +12,7 @@ import { fmtBytes } from '../../lib/format';
 import type { ServerSummary } from '../../lib/types';
 import { MOD_TYPES, TYPE_LABEL } from '../../lib/types';
 import { Card, EmptyState, Spinner } from '../../components/ui';
+import { BridgeNotice } from '../../components/BridgeNotice';
 import { useToast } from '../../components/Toast';
 
 interface Jar {
@@ -517,6 +518,7 @@ export function Addons({ s }: { s: ServerSummary }) {
         </Card>
       ) : (
         <Card title="Texture and behavior packs">
+          <BridgeNotice s={s} />
           <RequirePacks s={s} />
           <ul className="mt-4 space-y-2 text-sm text-muted">
             <li>
