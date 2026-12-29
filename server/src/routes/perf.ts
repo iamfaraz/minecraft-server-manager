@@ -1,7 +1,7 @@
 import os from 'node:os';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../auth.js';
-import { requestToken } from '../api/guard.js';
+import { callerHas } from '../api/guard.js';
 import { bridgeCanMeasure, bridgePerf, bridgeStatus } from '../inventory/bedrock.js';
 import { manager } from '../servers/manager.js';
 import { BIG_STALL_MS, hotspots, LAG_TPS, OK_TPS, tickSource, topEntities, totalEntities } from '../servers/perf.js';
@@ -40,8 +40,7 @@ export async function perfRoutes(app: FastifyInstance) {
     if (inst.state !== 'running') throw new HttpError(409, 'The server is not running');
     const radius = Math.max(8, Math.min(128, Number(req.query.radius) || 64));
     const r = await bridgePerf(inst, { entities: true, radius });
-    const token = requestToken(req);
-    const names = !token || token.scopes.includes('players:read');
+    const names = callerHas(req, 'players:read');
     const spots = hotspots(r.entities, 10);
     return {
       at: new Date().toISOString(),

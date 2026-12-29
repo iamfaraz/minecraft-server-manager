@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
 import { registerApi } from '../app.js';
 import { bus } from '../events.js';
-import { loadAppConfig } from '../store.js';
+import { getAppConfig, loadAppConfig } from '../store.js';
 import { mayReceive, toV1 } from './events.js';
 import { tokens } from './tokens.js';
 
@@ -32,6 +32,7 @@ let app: FastifyInstance;
 let url: string;
 before(async () => {
   await loadAppConfig();
+  getAppConfig().admin ??= { username: 'admin', passwordHash: 'unused' }; // sessions are checked against a real account
   app = Fastify();
   await app.register(cookie);
   await app.register(websocket);

@@ -18,17 +18,18 @@ import { Versions } from './Versions';
 import { Backups } from './Backups';
 import { Addons } from './Addons';
 import { Files } from './Files';
+import { useCan } from '../../lib/me';
 
 const TABS = [
-  { to: '', label: 'Overview' },
-  { to: 'console', label: 'Console' },
-  { to: 'performance', label: 'Performance' },
-  { to: 'players', label: 'Players' },
-  { to: 'addons', label: 'Addons' },
-  { to: 'backups', label: 'Backups' },
-  { to: 'versions', label: 'Versions' },
-  { to: 'files', label: 'Files' },
-  { to: 'settings', label: 'Settings' },
+  { to: '', label: 'Overview', scope: 'servers:read' },
+  { to: 'console', label: 'Console', scope: 'console:read' },
+  { to: 'performance', label: 'Performance', scope: 'servers:read' },
+  { to: 'players', label: 'Players', scope: 'players:read' },
+  { to: 'addons', label: 'Addons', scope: 'content:read' },
+  { to: 'backups', label: 'Backups', scope: 'backups:read' },
+  { to: 'versions', label: 'Versions', scope: 'servers:versions' },
+  { to: 'files', label: 'Files', scope: 'files:read' },
+  { to: 'settings', label: 'Settings', scope: 'servers:settings' },
 ];
 
 export function ServerPage() {
@@ -38,6 +39,7 @@ export function ServerPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [killOpen, setKillOpen] = useState(false);
   const starter = useServerStart();
+  const can = useCan();
 
   if (isLoading && !s)
     return (
@@ -106,6 +108,7 @@ export function ServerPage() {
             ))}
           </div>
         </div>
+        {can('servers:power') && (
         <div className="flex items-center gap-2">
           {active ? (
             <>
@@ -127,6 +130,7 @@ export function ServerPage() {
             </button>
           )}
         </div>
+        )}
       </div>
 
       {s.state === 'installing' && s.install && (
@@ -164,7 +168,7 @@ export function ServerPage() {
       )}
 
       <nav className="flex gap-1 overflow-x-auto border-b border-line">
-        {TABS.map((t) => (
+        {TABS.filter((t) => can(t.scope)).map((t) => (
           <NavLink key={t.to} to={`/servers/${s.id}${t.to ? `/${t.to}` : ''}`} end={t.to === ''} className={({ isActive }) => clsx('tab', isActive && 'tab-active')}>
             {t.label}
           </NavLink>
@@ -173,14 +177,14 @@ export function ServerPage() {
 
       <Routes>
         <Route index element={<Overview s={s} />} />
-        <Route path="console" element={<Console s={s} />} />
-        <Route path="performance" element={<Performance s={s} />} />
-        <Route path="players" element={<Players s={s} />} />
-        <Route path="addons" element={<Addons s={s} />} />
-        <Route path="backups" element={<Backups s={s} />} />
-        <Route path="versions" element={<Versions s={s} />} />
-        <Route path="files" element={<Files s={s} />} />
-        <Route path="settings" element={<Settings s={s} />} />
+        <Route path="console" element={can(TABS.find((t) => t.to === 'console')!.scope) ? <Console s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="performance" element={can(TABS.find((t) => t.to === 'performance')!.scope) ? <Performance s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="players" element={can(TABS.find((t) => t.to === 'players')!.scope) ? <Players s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="addons" element={can(TABS.find((t) => t.to === 'addons')!.scope) ? <Addons s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="backups" element={can(TABS.find((t) => t.to === 'backups')!.scope) ? <Backups s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="versions" element={can(TABS.find((t) => t.to === 'versions')!.scope) ? <Versions s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="files" element={can(TABS.find((t) => t.to === 'files')!.scope) ? <Files s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
+        <Route path="settings" element={can(TABS.find((t) => t.to === 'settings')!.scope) ? <Settings s={s} /> : <Navigate to={`/servers/${s.id}`} replace />} />
         <Route path="*" element={<Navigate to={`/servers/${s.id}`} replace />} />
       </Routes>
 

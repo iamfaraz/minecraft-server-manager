@@ -6,7 +6,7 @@ import multipart from '@fastify/multipart';
 import websocket from '@fastify/websocket';
 import { registerApi } from '../app.js';
 import { issueToken } from '../auth.js';
-import { loadAppConfig } from '../store.js';
+import { getAppConfig, loadAppConfig } from '../store.js';
 import { manager } from '../servers/manager.js';
 import { ServerInstance } from '../servers/instance.js';
 import type { ServerRecord } from '../servers/types.js';
@@ -22,6 +22,7 @@ const rec = (id: string, name: string, edition: 'java' | 'bedrock'): ServerRecor
 
 before(async () => {
   await loadAppConfig();
+  getAppConfig().admin ??= { username: 'admin', passwordHash: 'unused' }; // sessions are checked against a real account
   app = Fastify();
   await app.register(cookie);
   await app.register(multipart);

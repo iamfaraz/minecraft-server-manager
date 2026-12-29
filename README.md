@@ -307,10 +307,26 @@ web/      React + Vite + Tailwind UI
 data/     (created at runtime) servers/<id>/{server.json,root/,backups/}, runtimes/, cache/, playit/, config.json
 ```
 
+## Users, roles and the audit log
+
+The account created at first start is the **owner** and can always do everything. Under **Users** the owner can add logins for friends:
+
+| Role | Can |
+| --- | --- |
+| Admin | Everything except managing users, tokens and notifications |
+| Moderator | Start and stop, console, players, backups; no settings, files, versions or deleting |
+| Starter | See servers and who is online, and start, stop or restart them |
+| Viewer | See servers, players, performance and the console; change nothing |
+| Custom | Pick permissions one by one (the same list as API tokens) |
+
+A user can be limited to some servers; they then can't see the others and lose manager-wide permissions (creating servers, network, system). Disabling or removing a user signs them out at once. Pages and buttons a user may not use are hidden, and the server refuses them anyway.
+
+The **Audit log** (owner only) records every change made through the web app, API tokens and MCP write tools, and every sign-in, with who, what, which server and whether it worked. Console commands, player actions and the names of changed settings are kept; passwords and file contents never are. It is stored in `data/audit.jsonl`.
+
 ## Security notes
 
-- Single admin account (bcrypt), HMAC-signed session cookie, all API and websocket routes require it. Put the UI behind HTTPS (reverse proxy) if you expose it beyond your LAN.
-- Optional **two-factor authentication** (System → Two-factor authentication): TOTP compatible with Google Authenticator, Authy, 1Password, Bitwarden etc., enrolled by QR code or setup key, with 8 one-time recovery codes. Codes are replay-protected and failed logins are rate-limited per IP.
+- One owner account plus optional **users with roles** (bcrypt passwords), HMAC-signed session cookie, all API and websocket routes require it. Put the UI behind HTTPS (reverse proxy) if you expose it beyond your LAN.
+- Optional **two-factor authentication** (click your name at the bottom of the sidebar → Two-factor authentication; every user can turn it on for their own account): TOTP compatible with Google Authenticator, Authy, 1Password, Bitwarden etc., enrolled by QR code or setup key, with 8 one-time recovery codes. Codes are replay-protected and failed logins are rate-limited per IP.
 - Existing sessions are invalidated when the token format changes; just sign in again.
 - The file manager and addon installers are jailed to each server's directory (path normalisation + realpath checks). Uploads are capped at 2 GB.
 - Processes run as `PUID:PGID` (default 1000:1000), never as root after startup.

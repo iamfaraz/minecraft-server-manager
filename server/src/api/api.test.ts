@@ -6,7 +6,7 @@ import multipart from '@fastify/multipart';
 import websocket from '@fastify/websocket';
 import { registerApi } from '../app.js';
 import { issueToken } from '../auth.js';
-import { loadAppConfig } from '../store.js';
+import { getAppConfig, loadAppConfig } from '../store.js';
 import { ROUTE_SCOPES } from './scopes.js';
 import { tokens } from './tokens.js';
 
@@ -16,6 +16,7 @@ let session: string;
 
 before(async () => {
   await loadAppConfig();
+  getAppConfig().admin ??= { username: 'admin', passwordHash: 'unused' }; // sessions are checked against a real account
   app = Fastify();
   await app.register(cookie);
   await app.register(multipart);
@@ -39,7 +40,7 @@ async function mkToken(scopes: string[], extra: Record<string, unknown> = {}) {
 }
 
 test('every internal route has a permission, and the table has no stale entries', () => {
-  const own = routes.filter((r) => /^\w+ \/api\//.test(r) && !/^\w+ \/api\/(auth|tokens|v1|mcp|notifications)(\/|$)/.test(r));
+  const own = routes.filter((r) => /^\w+ \/api\//.test(r) && !/^\w+ \/api\/(auth|tokens|v1|mcp|notifications|users|audit)(\/|$)/.test(r));
   const missing = own.filter((r) => !(r in ROUTE_SCOPES));
   assert.deepEqual(missing, [], `routes without a scope: ${missing.join(', ')}`);
   const stale = Object.keys(ROUTE_SCOPES).filter((r) => !routes.includes(r));

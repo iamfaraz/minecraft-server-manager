@@ -36,6 +36,8 @@ export function eventScope(ev: BusEvent): string | null {
     case 'playit':
     case 'broadcast':
       return 'network:read';
+    case 'alert':
+      return 'servers:read';
     default:
       return null;
   }
@@ -43,11 +45,12 @@ export function eventScope(ev: BusEvent): string | null {
 
 export function eventServer(ev: BusEvent): string | undefined {
   if (ev.type === 'download.changed') return ev.job?.serverId ?? ev.task?.serverId;
+  if (ev.type === 'alert') return ev.alert.serverId;
   return 'id' in ev ? (ev.id as string | undefined) : undefined;
 }
 
 /** May a client with this token (undefined = the logged-in admin) receive this event? */
-export function mayReceive(t: StoredToken | undefined, ev: BusEvent, logSubs: Set<string>): boolean {
+export function mayReceive(t: Pick<StoredToken, 'scopes' | 'servers'> | undefined, ev: BusEvent, logSubs: Set<string>): boolean {
   const scope = eventScope(ev);
   if (!scope) return false;
   const sid = eventServer(ev);

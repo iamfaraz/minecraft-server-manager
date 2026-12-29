@@ -11,6 +11,8 @@ import { miscRoutes } from './routes/misc.js';
 import { modpackRoutes } from './routes/modpacks.js';
 import { notificationRoutes } from './routes/notifications.js';
 import { perfRoutes } from './routes/perf.js';
+import { userRoutes } from './routes/users.js';
+import { audit, registerAudit } from './audit.js';
 import { notifier } from './notify.js';
 import { serverRoutes } from './routes/servers.js';
 import { tokenRoutes } from './routes/tokens.js';
@@ -32,6 +34,8 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
   });
 
   registerTokenActivity(app);
+  registerAudit(app);
+  app.addHook('onClose', async () => audit.close());
   app.addHook('onClose', async () => tokens.flush());
   app.addHook('onClose', async () => notifier.flush());
   await app.register(authRoutes);
@@ -46,5 +50,6 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
   await app.register(modpackRoutes);
   await app.register(notificationRoutes);
   await app.register(perfRoutes);
+  await app.register(userRoutes);
   await app.register(wsRoutes);
 }

@@ -15,6 +15,8 @@ import { broadcaster } from './broadcaster.js';
 import { downloads, sweepPartials, wireBus } from './downloads.js';
 import { notifier } from './notify.js';
 import { perf, startPerf } from './servers/perfMonitor.js';
+import { users } from './users.js';
+import { audit } from './audit.js';
 import { bus } from './events.js';
 
 async function main() {
@@ -43,8 +45,11 @@ async function main() {
   await sweepPartials(config.serversDir, 3);
   wireBus(downloads, bus);
   await notifier.load();
+  await users.load();
+  await audit.load();
   notifier.attach();
   await manager.init();
+  audit.resolveName = (id) => manager.instances.get(id)?.rec.name;
   broadcaster.init((id) => manager.instances.get(id), () => [...manager.instances.values()]);
   initInventory((id) => manager.instances.get(id));
   await playit.init();

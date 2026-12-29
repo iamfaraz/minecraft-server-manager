@@ -43,8 +43,22 @@ export async function tokenAuth(req: FastifyRequest, bearer: string): Promise<St
 
 export const requestToken = (req: FastifyRequest): StoredToken | undefined => (req as any).apiToken;
 
-/** Lists filtered to the servers a limited token may see (the session sees everything). */
-export const visibleTo = (req: FastifyRequest, serverId: string | undefined) => canSeeServer(requestToken(req), serverId);
+/** The permissions behind a request: its token, or a logged-in user limited by role (undefined = the owner). */
+export const requestLimits = (req: FastifyRequest): Pick<StoredToken, 'scopes' | 'servers'> | undefined => {
+  const t = requestToken(req);
+  if (t) return t;
+  const p = (req as any).principal as { owner: boolean; scopes: string[]; servers?: string[] } | undefined;
+  return p && !p.owner ? p : undefined;
+};
+
+/** Lists filtered to the servers a limited token or user may see (the owner sees everything). */
+export const visibleTo = (req: FastifyRequest, serverId: string | undefined) => canSeeServer(requestLimits(req), serverId);
+
+/** Does the caller hold this permission (always true for the owner)? */
+export const callerHas = (req: FastifyRequest, scope: string) => {
+  const l = requestLimits(req);
+  return !l || l.scopes.includes(scope);
+};
 
 /** Record each token request in its activity once the response is sent. */
 export function registerTokenActivity(app: FastifyInstance): void {

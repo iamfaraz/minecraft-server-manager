@@ -445,3 +445,33 @@ export interface ApiEndpoint {
   query?: Record<string, string>;
   websocket?: boolean;
 }
+
+export type RoleId = 'admin' | 'moderator' | 'starter' | 'viewer' | 'custom';
+export interface RoleInfo { id: RoleId; label: string; description: string; scopes: string[] }
+export interface ScopeDef { id: string; group: string; label: string; description: string; risk: 'harmless' | 'sensitive' | 'changes' | 'destructive'; global?: boolean }
+export interface UserAccount {
+  id: string;
+  username: string;
+  role: RoleId;
+  scopes?: string[];
+  servers?: string[];
+  disabled?: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+  twoFactor: boolean;
+  effectiveScopes: string[];
+}
+export interface AuditEntry {
+  at: string;
+  actor: string;
+  via: 'session' | 'token' | 'mcp' | 'system';
+  action: string;
+  method?: string;
+  route?: string;
+  path?: string;
+  status?: number;
+  serverId?: string;
+  serverName?: string;
+  ip?: string;
+  detail?: string;
+}

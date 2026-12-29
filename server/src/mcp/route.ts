@@ -9,6 +9,9 @@ import { ANY_TOKEN } from '../api/scopes.js';
 import { config } from '../config.js';
 import { HttpError } from '../util.js';
 import { handleMcp, PROTOCOL_VERSIONS, type McpServerInfo } from './protocol.js';
+import { audit } from '../audit.js';
+import { manager } from '../servers/manager.js';
+import { WRITE_TOOL_SCOPES } from './writeTools.js';
 import { MCP_INSTRUCTIONS, mcpPrompts, mcpTools, type McpContext } from './tools.js';
 
 export const MCP_PATH = '/api/mcp';
@@ -39,11 +42,28 @@ async function mcpAuth(req: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+/** Record MCP tool calls that change things in the audit log, with whether they worked. */
+function auditWrites(body: unknown, out: unknown, actor: string, ip: string): void {
+  const msgs = (Array.isArray(body) ? body : [body]) as any[];
+  const results = (Array.isArray(out) ? out : [out]) as any[];
+  for (const m of msgs) {
+    if (m?.method !== 'tools/call' || !WRITE_TOOL_SCOPES[m.params?.name]) continue;
+    const res = results.find((r) => r && r.id === m.id);
+    const failed = !res || res.error || res.result?.isError;
+    const args = (m.params?.arguments ?? {}) as Record<string, unknown>;
+    const ref = String(args.server ?? '');
+    const inst = manager.instances.get(ref) ?? [...manager.instances.values()].find((i) => i.rec.name.toLowerCase() === ref.toLowerCase());
+    const { server: _s, ...rest } = args;
+    audit.record({ actor, via: 'mcp', action: `MCP: ${m.params.name}`, method: 'POST', route: '/api/mcp', path: '/api/mcp', status: failed ? 400 : 200, serverId: inst?.id, ip, detail: JSON.stringify(rest).slice(0, 200) });
+  }
+}
+
 export async function mcpRoutes(app: FastifyInstance) {
   app.post(MCP_PATH, { config: { scope: ANY_TOKEN }, preHandler: mcpAuth }, async (req, reply) => {
     const version = req.headers['mcp-protocol-version'];
     if (typeof version === 'string' && !PROTOCOL_VERSIONS.includes(version)) return rpcError(reply, 400, `Unsupported MCP protocol version ${version}; this server supports ${PROTOCOL_VERSIONS.join(', ')}`);
     const out = await handleMcp(info(), req.body, { token: requestToken(req) });
+    auditWrites(req.body, out, requestToken(req)?.name ?? 'token', req.ip);
     if (out === null) return reply.code(202).send();
     return reply.header('content-type', 'application/json').send(out);
   });

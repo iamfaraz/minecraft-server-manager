@@ -1,11 +1,12 @@
 import { clsx } from 'clsx';
-import { Bell, Cable, Globe2, HardDrive, KeyRound, LayoutGrid, LogOut, Plus, Settings2, Server, Menu, X } from 'lucide-react';
+import { Bell, Cable, ScrollText, Users as UsersIcon, Globe2, HardDrive, KeyRound, LayoutGrid, LogOut, Plus, Settings2, Server, Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useServers } from '../../hooks/useServers';
 import { api } from '../../lib/api';
 import { StatusDot } from '../ui';
 import { DownloadsButton } from '../DownloadsPanel';
+import { useCan, useMe } from '../../lib/me';
 
 export function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -34,6 +35,8 @@ export function Shell({ user, onLogout }: { user: string; onLogout: () => void }
   const { data: servers } = useServers();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
+  const me = useMe();
+  const can = useCan();
 
   const logout = async () => {
     await api.post('/api/auth/logout');
@@ -55,9 +58,11 @@ export function Shell({ user, onLogout }: { user: string; onLogout: () => void }
         </NavLink>
         <div className="mt-4 mb-1 flex items-center justify-between px-3">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Servers</span>
-          <button className="rounded-md p-1 text-muted hover:bg-white/10 hover:text-ink" title="New server" onClick={() => { setOpen(false); nav('/new'); }}>
-            <Plus className="size-3.5" />
-          </button>
+          {can('servers:create') && (
+            <button className="rounded-md p-1 text-muted hover:bg-white/10 hover:text-ink" title="New server" onClick={() => { setOpen(false); nav('/new'); }}>
+              <Plus className="size-3.5" />
+            </button>
+          )}
         </div>
         {servers?.length ? (
           servers.map((s) => (
@@ -67,36 +72,59 @@ export function Shell({ user, onLogout }: { user: string; onLogout: () => void }
               <span className={clsx('text-[10px] font-semibold uppercase', s.edition === 'java' ? 'text-orange-300/70' : 'text-sky-300/70')}>{s.edition === 'java' ? 'JE' : 'BE'}</span>
             </NavLink>
           ))
+        ) : !can('servers:create') ? (
+          <p className="px-3 py-2 text-sm text-muted">No servers shared with you yet.</p>
         ) : (
           <button onClick={() => { setOpen(false); nav('/new'); }} className="mx-1 flex items-center gap-3 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-muted hover:border-accent/40 hover:text-ink">
             <Server className="size-4" /> Create your first server
           </button>
         )}
-        <div className="mt-4 mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">Network</div>
-        <NavLink to="/remote" className={navClass} onClick={() => setOpen(false)}>
-          <Globe2 className="size-4" /> Remote play
-        </NavLink>
-        <NavLink to="/ports" className={navClass} onClick={() => setOpen(false)}>
-          <Cable className="size-4" /> Ports
-        </NavLink>
-        <NavLink to="/storage" className={navClass} onClick={() => setOpen(false)}>
-          <HardDrive className="size-4" /> Storage
-        </NavLink>
-        <NavLink to="/notifications" className={navClass} onClick={() => setOpen(false)}>
-          <Bell className="size-4" /> Notifications
-        </NavLink>
-        <NavLink to="/api-access" className={navClass} onClick={() => setOpen(false)}>
-          <KeyRound className="size-4" /> API access
-        </NavLink>
-        <NavLink to="/system" className={navClass} onClick={() => setOpen(false)}>
-          <Settings2 className="size-4" /> System
-        </NavLink>
+        {(can('network:read') || can('system:read') || me.owner) && <div className="mt-4 mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">Network</div>}
+        {can('network:read') && (
+          <>
+            <NavLink to="/remote" className={navClass} onClick={() => setOpen(false)}>
+              <Globe2 className="size-4" /> Remote play
+            </NavLink>
+            <NavLink to="/ports" className={navClass} onClick={() => setOpen(false)}>
+              <Cable className="size-4" /> Ports
+            </NavLink>
+          </>
+        )}
+        {can('system:read') && (
+          <NavLink to="/storage" className={navClass} onClick={() => setOpen(false)}>
+            <HardDrive className="size-4" /> Storage
+          </NavLink>
+        )}
+        {me.owner && (
+          <>
+            <NavLink to="/notifications" className={navClass} onClick={() => setOpen(false)}>
+              <Bell className="size-4" /> Notifications
+            </NavLink>
+            <NavLink to="/api-access" className={navClass} onClick={() => setOpen(false)}>
+              <KeyRound className="size-4" /> API access
+            </NavLink>
+            <NavLink to="/users" className={navClass} onClick={() => setOpen(false)}>
+              <UsersIcon className="size-4" /> Users
+            </NavLink>
+            <NavLink to="/audit" className={navClass} onClick={() => setOpen(false)}>
+              <ScrollText className="size-4" /> Audit log
+            </NavLink>
+          </>
+        )}
+        {can('system:read') && (
+          <NavLink to="/system" className={navClass} onClick={() => setOpen(false)}>
+            <Settings2 className="size-4" /> System
+          </NavLink>
+        )}
       </nav>
       <div className="flex items-center justify-between border-t border-line px-4 py-3">
-        <div className="flex items-center gap-2.5">
+        <NavLink to="/account" title="Your account" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg hover:opacity-80">
           <div className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-sky-500 text-xs font-bold text-emerald-950">{user.slice(0, 1).toUpperCase()}</div>
-          <span className="text-sm font-medium">{user}</span>
-        </div>
+          <span className="leading-tight">
+            <span className="block text-sm font-medium">{user}</span>
+            <span className="block text-[11px] text-muted">{me.owner ? 'Owner' : me.role[0].toUpperCase() + me.role.slice(1)}</span>
+          </span>
+        </NavLink>
         <button className="btn-ghost btn-sm" onClick={logout} title="Sign out">
           <LogOut className="size-4" />
         </button>
