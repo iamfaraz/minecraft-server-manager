@@ -15,6 +15,15 @@ RUN npm ci
 COPY server/ ./
 RUN npm run build && npm prune --omit=dev
 
+# ---------- native helpers: the SO_REUSEADDR shim Bedrock is launched with (x86_64 only; ARM runs Bedrock in box64) ----------
+FROM debian:bookworm-slim AS native
+ARG TARGETARCH
+COPY native/ /src/
+RUN mkdir -p /out && if [ "$TARGETARCH" = "amd64" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+      && gcc -O2 -Wall -Werror -shared -fPIC -o /out/libreuseaddr.so /src/reuseaddr.c -ldl; \
+    fi
+
 # ---------- runtime: one container runs the manager + every Minecraft server ----------
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.title="Blockhost — Minecraft server manager" \
@@ -73,6 +82,7 @@ COPY --from=server /app/server/package.json ./server/package.json
 COPY --from=web /app/web/dist ./web/dist
 # Add-ons Blockhost installs into servers itself (the Bedrock inventory bridge)
 COPY addons/blockhost-bridge ./addons/blockhost-bridge
+COPY --from=native /out/ ./native/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
