@@ -13,6 +13,7 @@ import { useToast } from '../components/Toast';
 import { fmtBytes } from '../lib/format';
 import { FolderOpen, Package, Trash2, Upload } from 'lucide-react';
 import { ModpackStep, type ModpackChoice } from './newserver/ModpackStep';
+import { TemplatePicker } from './newserver/TemplatePicker';
 
 type Step = 0 | 1 | 2;
 
@@ -308,6 +309,7 @@ export function NewServer() {
 
       {step === 0 && (
         <div className="fade-up space-y-5">
+          <TemplatePicker />
           <div>
             <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
               <Package className="size-4 text-emerald-300" /> Modpack

@@ -49,6 +49,11 @@ export class ServerManager {
   private timers: NodeJS.Timeout[] = [];
   private lastBackupCheck = new Map<string, number>();
 
+  /** Add an instance made elsewhere (a clone or a server from a template). */
+  adopt(inst: ServerInstance): void {
+    this.instances.set(inst.id, inst);
+  }
+
   /** Every server instance, for background jobs. */
   all(): ServerInstance[] {
     return [...this.instances.values()];

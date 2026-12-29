@@ -8,9 +8,11 @@ import { Card, ConfirmModal, EmptyState, Field, Modal, Segmented, Spinner, Toggl
 import { useToast } from '../components/Toast';
 import { useServers } from '../hooks/useServers';
 import { DiscordBotCard } from '../components/DiscordBotCard';
+import { PushCard } from '../components/PushCard';
 
-const KIND_LABEL: Record<ChannelKind, string> = { discord: 'Discord', webhook: 'Webhook', ntfy: 'ntfy (phone push)' };
+const KIND_LABEL: Record<ChannelKind, string> = { discord: 'Discord', webhook: 'Webhook', ntfy: 'ntfy (phone push)', webpush: 'Browser push' };
 const URL_HINT: Record<ChannelKind, string> = {
+  webpush: '',
   discord: 'In Discord: channel settings → Integrations → Webhooks → New webhook → Copy webhook URL.',
   webhook: 'Blockhost POSTs JSON: { event, level, title, message, server, fields, at }.',
   ntfy: 'Pick a hard-to-guess topic, e.g. https://ntfy.sh/blockhost-7f3k2q, and subscribe to it in the ntfy app.',
@@ -27,7 +29,7 @@ function ChannelEditor({ draft, kinds, onClose }: { draft: Draft; kinds: AlertKi
   const groups = useMemo(() => [...new Set(kinds.map((k) => k.group))], [kinds]);
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: d.name, kind: d.kind, url: d.url, events: d.events, servers: d.servers.length ? d.servers : null };
+      const body = d.kind === 'webpush' ? { name: d.name, events: d.events, servers: d.servers.length ? d.servers : null } : { name: d.name, kind: d.kind, url: d.url, events: d.events, servers: d.servers.length ? d.servers : null };
       return d.id ? api.put<NotifyChannel>(`/api/notifications/channels/${d.id}`, body) : api.post<NotifyChannel>('/api/notifications/channels', body);
     },
     onSuccess: () => {
@@ -57,14 +59,16 @@ function ChannelEditor({ draft, kinds, onClose }: { draft: Draft; kinds: AlertKi
       }
     >
       <div className="space-y-4">
-        <Segmented value={d.kind} onChange={(kind) => setD({ ...d, kind })} options={(Object.keys(KIND_LABEL) as ChannelKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
+        {d.kind !== 'webpush' && <Segmented value={d.kind} onChange={(kind) => setD({ ...d, kind })} options={(Object.keys(KIND_LABEL) as ChannelKind[]).filter((k) => k !== 'webpush').map((k) => ({ value: k, label: KIND_LABEL[k] }))} />}
         <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
           <Field label="Name">
             <input className="input" placeholder={KIND_LABEL[d.kind]} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
           </Field>
-          <Field label="URL" hint={URL_HINT[d.kind]}>
-            <input className="input font-mono text-xs" placeholder={d.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : d.kind === 'ntfy' ? 'https://ntfy.sh/your-topic' : 'https://…'} value={d.url} onChange={(e) => setD({ ...d, url: e.target.value })} />
-          </Field>
+          {d.kind !== 'webpush' && (
+            <Field label="URL" hint={URL_HINT[d.kind]}>
+              <input className="input font-mono text-xs" placeholder={d.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : d.kind === 'ntfy' ? 'https://ntfy.sh/your-topic' : 'https://…'} value={d.url} onChange={(e) => setD({ ...d, url: e.target.value })} />
+            </Field>
+          )}
         </div>
         <div>
           <p className="mb-2 text-sm font-medium">What to send</p>
@@ -233,6 +237,7 @@ export function Notifications() {
         )}
       </Card>
 
+      <PushCard />
       <DiscordBotCard />
 
       {editing && <ChannelEditor draft={editing} kinds={kinds} onClose={() => setEditing(null)} />}

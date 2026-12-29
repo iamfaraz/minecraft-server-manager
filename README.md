@@ -240,6 +240,16 @@ Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) se
 - **Discord chat bridge** (server → Share; the bot is set once under Notifications): messages in a Discord channel show up in game, and on Java the game chat is posted to the channel. Joins, leaves, starts and stops are posted for both editions (Bedrock does not print chat to its console, so Bedrock chat itself is not relayed to Discord). The bot needs the *Message Content* intent and permission to post in the channel.
 - **Live map** (server → Map): on Java, *Install BlueMap* adds the BlueMap plugin or mod, accepts its resource download, and keeps its web server on localhost; Blockhost shows the 3D map in the page behind the same login. On Bedrock, the map shows where each player is, live, from the Blockhost Bridge (1.2 or later; update it from the Overview page).
 
+## Copies, templates and world tools
+
+- **Clone** (server → Settings → Copy this server): makes a new server with the same type, version, settings, plugins, mods and add-ons, optionally with the world. The copy gets new ports, starts stopped, and leaves out the share link, chat bridge and schedule history. Copying the world while the server runs can miss the last few seconds of changes.
+- **Templates**: *Save as template* stores the same copy under `data/templates`; it then shows up at the top of **New server** to create servers from.
+- **World tools** (server → Performance, needs *Send console commands*): *Clear dropped items* removes items on the ground in loaded chunks. On Bedrock you can list, add (box or circle, at most 100 chunks) and remove ticking areas. On Paper, Purpur, Fabric, Quilt, Forge and NeoForge, *Pre-generate the world* installs [Chunky](https://modrinth.com/plugin/chunky) and runs it for a dimension, centre and radius, with progress, pause, continue and cancel. Editing Bedrock world settings and experiments in `level.dat` is not supported yet.
+
+## Install as an app and push notifications
+
+Blockhost can be installed from the browser (Chrome/Edge: *Install app*; Android: menu → *Install app*; iPhone: Share → *Add to Home Screen*). Under **Notifications → Push notifications on this device**, *Turn on for this browser* adds a channel that sends alerts as system notifications, even with Blockhost closed; tapping one opens the server. Browsers only allow push over HTTPS (or on `localhost`), so put Blockhost behind a reverse proxy with a certificate or reach it through a tunnel such as Tailscale. The keys that sign push messages are made on first use and kept in `data/vapid.json`. A device that unsubscribes is turned off automatically.
+
 ## Remote play (playit.gg)
 
 1. **Network → Remote play → Enable playit tunnels.** The agent is downloaded (or the bundled binary is used) and started.

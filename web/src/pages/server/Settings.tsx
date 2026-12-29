@@ -11,6 +11,8 @@ import { useToast } from '../../components/Toast';
 import { useGeyserSupport } from '../../hooks/useGeyserSupport';
 import { ConsoleBroadcast } from './ConsoleBroadcast';
 import { PlayitCard } from './PlayitCard';
+import { CopyServerCard } from '../../components/CopyServerCard';
+import { useCan } from '../../lib/me';
 import { settingHints } from '../../lib/settingsHints';
 
 const JAVA_COMMON = ['motd', 'max-players', 'gamemode', 'difficulty', 'pvp', 'online-mode', 'white-list', 'enforce-whitelist', 'view-distance', 'simulation-distance', 'spawn-protection', 'allow-flight', 'allow-nether', 'hardcore', 'level-seed', 'level-type', 'enable-command-block', 'max-world-size', 'player-idle-timeout', 'force-gamemode', 'resource-pack'];
@@ -18,6 +20,7 @@ const BEDROCK_COMMON = ['server-name', 'gamemode', 'force-gamemode', 'difficulty
 
 export function Settings({ s }: { s: ServerSummary }) {
   const qc = useQueryClient();
+  const can = useCan();
   const toast = useToast();
   const nav = useNavigate();
   const java = s.edition === 'java';
@@ -339,6 +342,8 @@ export function Settings({ s }: { s: ServerSummary }) {
             </div>
           )}
         </Card>
+
+        {can('servers:create') && <CopyServerCard s={s} />}
 
         <Card title="Danger zone" className="border-rose-500/20">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -209,7 +209,7 @@ export interface Alert {
   fields?: Record<string, string>;
   at: string;
 }
-export type ChannelKind = 'discord' | 'webhook' | 'ntfy';
+export type ChannelKind = 'discord' | 'webhook' | 'ntfy' | 'webpush';
 export interface NotifyChannel {
   id: string;
   name: string;
@@ -511,4 +511,33 @@ export interface ScheduleView {
   emptyForMs: number | null;
   canWakeOnJoin: boolean;
   timezone: string;
+}
+
+export interface TemplateMeta {
+  id: string;
+  name: string;
+  description?: string;
+  edition: Edition;
+  type: ServerType;
+  version: string;
+  withWorld: boolean;
+  createdAt: string;
+  bytes: number;
+}
+
+export interface ChunkyProgress {
+  world: string;
+  percent: number;
+  chunks: number;
+  eta: string | null;
+  rate: number | null;
+  done: boolean;
+  at: string;
+}
+
+export interface PregenStatus {
+  supported: boolean;
+  installed: boolean;
+  progress: ChunkyProgress | null;
+  running?: boolean;
 }

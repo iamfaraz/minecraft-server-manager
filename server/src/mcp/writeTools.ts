@@ -23,7 +23,7 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
 const MCP_PLAYER_ACTIONS: PlayerAction[] = ['whitelist-add', 'whitelist-remove', 'op', 'deop', 'kick', 'ban', 'pardon'];
 
 /** Console lines the server prints in the next `ms` milliseconds (to show what a command did). */
-function captureLines(id: string, ms: number): Promise<string[]> {
+export function captureLines(id: string, ms: number): Promise<string[]> {
   return new Promise((resolve) => {
     const lines: string[] = [];
     const on = (ev: BusEvent) => {

@@ -7,6 +7,7 @@ import { fmtDuration, timeAgo } from '../../lib/format';
 import type { ServerSummary } from '../../lib/types';
 import { Card, EmptyState, Segmented, Spinner, Stat } from '../../components/ui';
 import { BridgeNotice } from '../../components/BridgeNotice';
+import { WorldTools } from '../../components/WorldTools';
 import { useToast } from '../../components/Toast';
 
 type Range = '1h' | '6h' | '24h' | '7d';
@@ -305,6 +306,8 @@ export function Performance({ s }: { s: ServerSummary }) {
           )}
         </Card>
       </div>
+
+      <WorldTools s={s} />
     </div>
   );
 }

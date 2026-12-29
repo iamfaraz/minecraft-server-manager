@@ -6,19 +6,22 @@
  * Stored in <data>/notifications.json. Webhook URLs are secrets (anyone with one can post), so the API that returns
  * them is for the logged-in admin only.
  */
+import { pushRequest, validSubscription, type PushSubscription } from './webpush.js';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
 import { bus, type Alert, type AlertKind, type BusEvent } from './events.js';
 import { HttpError, readJson, writeJson } from './util.js';
 
-export type ChannelKind = 'discord' | 'webhook' | 'ntfy';
+export type ChannelKind = 'discord' | 'webhook' | 'ntfy' | 'webpush';
 
 export interface Channel {
   id: string;
   name: string;
   kind: ChannelKind;
   url: string;
+  /** For 'webpush': the browser's push subscription (url then holds its endpoint). */
+  push?: PushSubscription;
   enabled: boolean;
   /** Alert kinds this channel gets. */
   events: AlertKind[];
@@ -59,6 +62,7 @@ export interface ChannelInput {
   name?: string;
   kind?: ChannelKind;
   url?: string;
+  push?: PushSubscription;
   enabled?: boolean;
   events?: string[];
   servers?: string[] | null;
@@ -162,13 +166,23 @@ export class Notifier {
 
   private apply(c: Channel, input: ChannelInput, creating: boolean): void {
     if (input.kind !== undefined) {
-      if (!['discord', 'webhook', 'ntfy'].includes(input.kind)) throw new HttpError(400, 'kind must be discord, webhook or ntfy');
+      if (!['discord', 'webhook', 'ntfy', 'webpush'].includes(input.kind)) throw new HttpError(400, 'kind must be discord, webhook, ntfy or webpush');
       c.kind = input.kind;
     }
-    if (input.url !== undefined) c.url = input.url.trim();
-    if (creating || input.url !== undefined || input.kind !== undefined) validateUrl(c.kind, c.url);
+    if (c.kind === 'webpush') {
+      if (input.push !== undefined) {
+        if (!validSubscription(input.push)) throw new HttpError(400, 'That browser did not give a usable push subscription');
+        c.push = { endpoint: input.push.endpoint, keys: { p256dh: input.push.keys.p256dh, auth: input.push.keys.auth } };
+        c.url = c.push.endpoint;
+      }
+      if (!c.push) throw new HttpError(400, 'Turn on push from the browser that should get the notifications');
+    } else {
+      delete c.push;
+      if (input.url !== undefined) c.url = input.url.trim();
+      if (creating || input.url !== undefined || input.kind !== undefined) validateUrl(c.kind, c.url);
+    }
     if (input.name !== undefined) c.name = input.name.trim().slice(0, 60);
-    if (!c.name) c.name = c.kind === 'discord' ? 'Discord' : c.kind === 'ntfy' ? 'ntfy' : 'Webhook';
+    if (!c.name) c.name = c.kind === 'discord' ? 'Discord' : c.kind === 'ntfy' ? 'ntfy' : c.kind === 'webpush' ? 'This browser' : 'Webhook';
     if (input.enabled !== undefined) c.enabled = !!input.enabled;
     if (input.events !== undefined) {
       const bad = input.events.filter((e) => !KIND_SET.has(e));
@@ -211,7 +225,7 @@ export class Notifier {
 
   /** Post one alert, retrying once on a rate limit or a server error. */
   private async deliver(c: Channel, a: Alert): Promise<void> {
-    const req = buildRequest(c, a);
+    const req = c.kind === 'webpush' ? await pushRequest(c.push!, pushPayload(a), a.level === 'info' ? 'normal' : 'high') : buildRequest(c, a);
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await this.fetchImpl(req.url, { method: 'POST', headers: req.headers, body: req.body, signal: AbortSignal.timeout(10_000) });
       if (res.ok) return;
@@ -219,6 +233,10 @@ export class Notifier {
         const retry = Number(res.headers.get('retry-after'));
         await new Promise((r) => setTimeout(r, Math.min(Number.isFinite(retry) && retry > 0 ? retry * 1000 : 2000, 10_000)));
         continue;
+      }
+      if (c.kind === 'webpush' && (res.status === 404 || res.status === 410)) {
+        c.enabled = false; // the browser unsubscribed or the subscription expired
+        throw new Error('This browser is no longer subscribed: turn push on again from it');
       }
       const text = (await res.text().catch(() => '')).slice(0, 200);
       throw new Error(`HTTP ${res.status}${text ? `: ${text}` : ''}`);
@@ -253,6 +271,11 @@ function validateUrl(kind: ChannelKind, url: string): void {
   if (kind === 'discord' && !/^(ptb\.|canary\.)?discord(app)?\.com$/.test(u.hostname)) throw new HttpError(400, 'A Discord webhook URL starts with https://discord.com/api/webhooks/');
   if (kind === 'discord' && !u.pathname.startsWith('/api/webhooks/')) throw new HttpError(400, 'A Discord webhook URL starts with https://discord.com/api/webhooks/');
   if (kind === 'ntfy' && u.pathname.split('/').filter(Boolean).length !== 1) throw new HttpError(400, 'An ntfy URL is the server and topic, like https://ntfy.sh/my-blockhost-alerts');
+}
+
+/** What the service worker shows for an alert. */
+export function pushPayload(a: Alert) {
+  return { title: a.serverName ? `${a.serverName}: ${a.title}` : a.title, body: a.message, tag: `${a.serverId ?? 'blockhost'}-${a.kind}`, url: a.serverId ? `/servers/${a.serverId}` : '/notifications', level: a.level };
 }
 
 /** The HTTP request that delivers an alert to a channel (exported for tests). */
