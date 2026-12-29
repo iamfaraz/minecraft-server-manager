@@ -15,6 +15,7 @@ import { broadcaster } from './broadcaster.js';
 import { downloads, sweepPartials, wireBus } from './downloads.js';
 import { notifier } from './notify.js';
 import { perf, startPerf } from './servers/perfMonitor.js';
+import { scheduler } from './servers/scheduler.js';
 import { users } from './users.js';
 import { audit } from './audit.js';
 import { bus } from './events.js';
@@ -54,6 +55,7 @@ async function main() {
   initInventory((id) => manager.instances.get(id));
   await playit.init();
   await startPerf();
+  scheduler.start();
 
   await app.listen({ port: config.port, host: config.host, listenTextResolver: (addr) => `listening on ${addr}` });
   app.log.info(`Blockhost ready on http://${config.host}:${config.port} (data: ${config.dataDir})`);
@@ -65,6 +67,7 @@ async function main() {
     app.log.info(`${sig} received; stopping servers gracefully`);
     const force = setTimeout(() => process.exit(1), config.stopTimeoutMs + 30_000);
     try {
+      scheduler.stop();
       await broadcaster.shutdown();
       await manager.shutdown();
       await perf.stop();

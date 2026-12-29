@@ -78,6 +78,8 @@ export interface ServerSummary {
   broadcast?: { enabled: boolean };
   levelName: string;
   java?: JavaSettings;
+  /** Stopped by auto-stop; a Java server then starts when someone joins. */
+  sleeping?: boolean;
   autoStart: boolean;
   restartOnCrash: boolean;
   geyser: boolean;
@@ -474,4 +476,33 @@ export interface AuditEntry {
   serverName?: string;
   ip?: string;
   detail?: string;
+}
+
+export type TaskAction = 'restart' | 'stop' | 'start' | 'backup' | 'command' | 'announce';
+export type TaskWhen = { kind: 'daily'; time: string; days?: number[] } | { kind: 'interval'; minutes: number };
+export interface ScheduledTask {
+  id?: string;
+  name: string;
+  enabled: boolean;
+  action: TaskAction;
+  when: TaskWhen;
+  command?: string;
+  message?: string;
+  warnMinutes?: number;
+  onlyWhenEmpty?: boolean;
+  lastRunAt?: string;
+  lastResult?: 'ok' | 'skipped' | 'failed';
+  lastMessage?: string;
+  nextRunAt?: number | null;
+  running?: boolean;
+}
+export interface AutoStopSettings { enabled: boolean; minutes: number; wakeOnJoin?: boolean }
+export interface ScheduleView {
+  tasks: ScheduledTask[];
+  autoStop: AutoStopSettings;
+  sleeping: boolean;
+  waking: boolean;
+  emptyForMs: number | null;
+  canWakeOnJoin: boolean;
+  timezone: string;
 }

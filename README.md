@@ -307,6 +307,15 @@ web/      React + Vite + Tailwind UI
 data/     (created at runtime) servers/<id>/{server.json,root/,backups/}, runtimes/, cache/, playit/, config.json
 ```
 
+## Scheduled tasks and stop when empty
+
+Each server has a **Schedule** tab:
+
+- **Scheduled tasks** run at a time of day (optionally on some weekdays) or repeat every N minutes or hours: restart, stop, start, backup, console commands, or a chat announcement. Restarts and stops can warn players in chat first (at the start, then 10, 5 and 1 minute and 10 seconds before) and can be set to run only when nobody is online. Each run is written to the console, the audit log and notifications (`Scheduled task done` / `failed`). **Run now** tries one immediately.
+- **Stop when empty** stops a server after nobody has been online for a set number of minutes. On Java servers it can **start again when someone joins**: while stopped, Blockhost answers on the server's port, the multiplayer list shows it as sleeping, and trying to join starts it (the player rejoins about a minute later). Bedrock servers can't be woken this way; use a scheduled start or the web app.
+
+Times use the container's timezone (`TZ` in docker-compose.yml). Making a task needs the permission for what it does (for example console commands need *Run console commands*).
+
 ## Users, roles and the audit log
 
 The account created at first start is the **owner** and can always do everything. Under **Users** the owner can add logins for friends:

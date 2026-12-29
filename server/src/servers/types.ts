@@ -68,6 +68,12 @@ export interface ServerRecord {
    */
   portsReleased?: boolean;
   backup: { schedule: BackupSchedule; keep: number; scope: BackupScope };
+  /** Timed restarts, commands, announcements and backups. */
+  schedules?: import('./schedule.js').ScheduledTask[];
+  /** Stop the server after it has been empty for a while (and, on Java, start it again when someone joins). */
+  autoStop?: import('./schedule.js').AutoStop;
+  /** Stopped by auto-stop and waiting for a player to join. */
+  sleeping?: boolean;
   installed: boolean;
   lastRunning: boolean;
   /** The updates the last "update available" alert was about, so each is announced once. */

@@ -20,6 +20,7 @@ import { applyPackUpdate, isUpdating, modpackReinstall, packArchivePath } from '
 import { deleteStaged, getStaged, stagedFile, type StagedPack } from '../modpacks/store.js';
 import { applyRetention, backupFile, createBackup, extractWorld, listBackups, restoreBackup, worldDirs } from '../backups.js';
 import { checkUpdates } from '../updates.js';
+import { isWaking, stopWaker, waitForWakerClosed } from './waker.js';
 import { applyImport, getImport } from '../imports.js';
 
 const ALL_TYPES: ServerType[] = [...JAVA_TYPES, 'BEDROCK'];
@@ -47,6 +48,11 @@ export class ServerManager {
   instances = new Map<string, ServerInstance>();
   private timers: NodeJS.Timeout[] = [];
   private lastBackupCheck = new Map<string, number>();
+
+  /** Every server instance, for background jobs. */
+  all(): ServerInstance[] {
+    return [...this.instances.values()];
+  }
 
   list(): ServerSummary[] {
     return [...this.instances.values()].map((i) => i.summary()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -326,6 +332,14 @@ export class ServerManager {
     if (isUpdating(id) && !fromPackUpdate) throw conflict('The modpack is being updated');
     if (inst.isActive) throw conflict('Server is already running');
     if (inst.state === 'installing') throw conflict('Server is installing');
+    if (isWaking(id)) {
+      stopWaker(id); // the start-on-join listener holds the server's port
+      await waitForWakerClosed(inst.rec.port);
+    }
+    if (inst.rec.sleeping) {
+      inst.rec.sleeping = false;
+      await inst.save();
+    }
     await this.fitGeyser(inst);
     let changed = this.reclaimPorts(inst);
     if (resolve?.mode === 'custom') {
@@ -785,6 +799,7 @@ export class ServerManager {
   }
 
   async remove(id: string, deleteFiles: boolean): Promise<void> {
+    stopWaker(id);
     const inst = this.get(id);
     if (inst.isActive) await inst.stop(30_000);
     this.instances.delete(id);

@@ -12,7 +12,7 @@ import { config } from './config.js';
 export interface AuditEntry {
   at: string;
   actor: string;
-  via: 'session' | 'token' | 'mcp';
+  via: 'session' | 'token' | 'mcp' | 'system';
   action: string;
   method: string;
   route: string;
@@ -57,7 +57,8 @@ const ACTIONS: Record<string, string> = {
   'POST /api/servers/:id/addons/toggle': 'Turned an add-on on or off',
   'DELETE /api/servers/:id/addons': 'Removed an add-on',
   'POST /api/servers/:id/inventory/bridge': 'Installed the Blockhost Bridge',
-  'POST /api/servers/:id/schedule': 'Added a scheduled task',
+  'PUT /api/servers/:id/schedule': 'Changed scheduled tasks or auto-stop',
+  'POST /api/servers/:id/schedule/:tid/run': 'Ran a scheduled task now',
   'POST /api/tokens': 'Created an access token',
   'DELETE /api/tokens/:id': 'Revoked an access token',
   'POST /api/users': 'Added a user',
