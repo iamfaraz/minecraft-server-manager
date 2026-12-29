@@ -61,6 +61,7 @@ export const PRESETS: { id: string; label: string; description: string; scopes: 
 export const ROUTE_SCOPES: Record<string, string> = {
   // servers
   'GET /api/servers': 'servers:read',
+  'GET /api/alerts': 'servers:read',
   'POST /api/servers': 'servers:create',
   'GET /api/servers/:id': 'servers:read',
   'PATCH /api/servers/:id': 'servers:settings',

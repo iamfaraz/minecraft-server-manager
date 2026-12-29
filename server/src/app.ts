@@ -9,6 +9,8 @@ import { contentRoutes } from './routes/content.js';
 import { downloadRoutes } from './routes/downloads.js';
 import { miscRoutes } from './routes/misc.js';
 import { modpackRoutes } from './routes/modpacks.js';
+import { notificationRoutes } from './routes/notifications.js';
+import { notifier } from './notify.js';
 import { serverRoutes } from './routes/servers.js';
 import { tokenRoutes } from './routes/tokens.js';
 import { V1_PREFIX, v1Routes } from './routes/v1.js';
@@ -30,6 +32,7 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
 
   registerTokenActivity(app);
   app.addHook('onClose', async () => tokens.flush());
+  app.addHook('onClose', async () => notifier.flush());
   await app.register(authRoutes);
   await app.register(tokenRoutes);
   await app.register(v1Routes, { prefix: V1_PREFIX });
@@ -40,5 +43,6 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
   await app.register(contentRoutes);
   await app.register(downloadRoutes);
   await app.register(modpackRoutes);
+  await app.register(notificationRoutes);
   await app.register(wsRoutes);
 }

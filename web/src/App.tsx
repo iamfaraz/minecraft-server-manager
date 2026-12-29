@@ -12,6 +12,7 @@ import { RemotePlay } from './pages/RemotePlay';
 import { System } from './pages/System';
 import { Ports } from './pages/Ports';
 import { Storage } from './pages/Storage';
+import { Notifications } from './pages/Notifications';
 import { Spinner } from './components/ui';
 
 type Auth = { loading: true } | { loading: false; setupRequired: boolean; user: string | null };
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="remote" element={<RemotePlay />} />
         <Route path="ports" element={<Ports />} />
         <Route path="storage" element={<Storage />} />
+        <Route path="notifications" element={<Notifications />} />
         <Route path="system" element={<System />} />
         <Route path="api-access" element={<ApiAccess />} />
         <Route path="*" element={<Navigate to="/" replace />} />

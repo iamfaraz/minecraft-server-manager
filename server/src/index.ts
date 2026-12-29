@@ -13,6 +13,7 @@ import { playit } from './playit.js';
 import { init as initInventory } from './inventory/index.js';
 import { broadcaster } from './broadcaster.js';
 import { downloads, sweepPartials, wireBus } from './downloads.js';
+import { notifier } from './notify.js';
 import { bus } from './events.js';
 
 async function main() {
@@ -40,6 +41,8 @@ async function main() {
   // Pack files download straight into the server folder (<servers>/<id>/root/mods/…).
   await sweepPartials(config.serversDir, 3);
   wireBus(downloads, bus);
+  await notifier.load();
+  notifier.attach();
   await manager.init();
   broadcaster.init((id) => manager.instances.get(id), () => [...manager.instances.values()]);
   initInventory((id) => manager.instances.get(id));

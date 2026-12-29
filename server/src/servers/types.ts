@@ -70,6 +70,8 @@ export interface ServerRecord {
   backup: { schedule: BackupSchedule; keep: number; scope: BackupScope };
   installed: boolean;
   lastRunning: boolean;
+  /** The updates the last "update available" alert was about, so each is announced once. */
+  lastUpdateAlert?: string;
   createdAt: string;
   updatedAt: string;
 }

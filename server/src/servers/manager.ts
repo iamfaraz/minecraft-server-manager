@@ -19,6 +19,7 @@ import { installPackFiles } from '../modpacks/install.js';
 import { applyPackUpdate, isUpdating, modpackReinstall, packArchivePath } from '../modpacks/update.js';
 import { deleteStaged, getStaged, stagedFile, type StagedPack } from '../modpacks/store.js';
 import { applyRetention, backupFile, createBackup, extractWorld, listBackups, restoreBackup, worldDirs } from '../backups.js';
+import { checkUpdates } from '../updates.js';
 import { applyImport, getImport } from '../imports.js';
 
 const ALL_TYPES: ServerType[] = [...JAVA_TYPES, 'BEDROCK'];
@@ -75,6 +76,8 @@ export class ServerManager {
     this.timers.push(setInterval(() => this.pollPings(), 10_000));
     this.timers.push(setInterval(() => this.pollDisk(), 60_000));
     this.timers.push(setInterval(() => this.runScheduledBackups(), 60_000));
+    this.timers.push(setInterval(() => void this.checkForUpdates(), 6 * 3600_000));
+    setTimeout(() => void this.checkForUpdates(), 5 * 60_000).unref();
     setTimeout(() => this.pollDisk(), 2000);
   }
 
@@ -135,6 +138,24 @@ export class ServerManager {
     }
   }
 
+  /** Look for newer server builds and versions in the background, and raise one alert per new update. */
+  private async checkForUpdates() {
+    for (const inst of this.instances.values()) {
+      if (!inst.rec.installed) continue;
+      try {
+        const r = await checkUpdates(inst);
+        const offers = [r.build?.available ? r.build.label : null, r.version.available ? r.version.label : null, r.modpack?.available && r.modpack.latest ? `${inst.rec.modpack?.title ?? 'Modpack'} ${r.modpack.latest.versionNumber}` : null].filter((x): x is string => !!x);
+        const key = offers.join(' | ');
+        if (!key || inst.rec.lastUpdateAlert === key) continue;
+        inst.rec.lastUpdateAlert = key;
+        await inst.save();
+        inst.alert({ kind: 'update.available', level: 'info', title: 'Update available', message: `Available: ${offers.join('; ')}. Install it from the server's Versions page.` });
+      } catch {
+        /* offline or the source is down; try again next time */
+      }
+    }
+  }
+
   private async runScheduledBackups() {
     const now = Date.now();
     for (const inst of this.instances.values()) {
@@ -154,8 +175,10 @@ export class ServerManager {
         await createBackup(inst, { scope: inst.rec.backup.scope || 'world', auto: true, label: 'Scheduled' });
         await applyRetention(inst.id, inst.rec.backup.keep || 7);
         inst.pushLog('[Blockhost] Scheduled backup complete');
+        inst.alert({ kind: 'backup.completed', level: 'info', title: 'Backup done', message: 'The scheduled backup finished.' });
       } catch (e) {
         inst.pushLog(`[Blockhost] Scheduled backup failed: ${(e as Error).message}`);
+        inst.alert({ kind: 'backup.failed', level: 'error', title: 'Backup failed', message: `The scheduled backup failed: ${(e as Error).message}` });
       }
     }
   }

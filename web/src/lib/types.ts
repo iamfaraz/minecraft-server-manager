@@ -186,7 +186,41 @@ export type WsEvent =
   | { type: 'broadcast'; id: string; status: any }
   | { type: 'addon.progress'; id: string; key: string; pct: number | null; message: string; done?: boolean; error?: string; newFileName?: string }
   | { type: 'download.changed'; job?: DownloadJob; task?: DownloadTask }
+  | { type: 'alert'; alert: Alert }
   | { type: 'pong' };
+
+/* ---- notifications ---- */
+export interface Alert {
+  id: string;
+  kind: string;
+  level: 'info' | 'warning' | 'error';
+  title: string;
+  message: string;
+  serverId?: string;
+  serverName?: string;
+  fields?: Record<string, string>;
+  at: string;
+}
+export type ChannelKind = 'discord' | 'webhook' | 'ntfy';
+export interface NotifyChannel {
+  id: string;
+  name: string;
+  kind: ChannelKind;
+  url: string;
+  enabled: boolean;
+  events: string[];
+  servers?: string[];
+  createdAt: string;
+  lastError?: { at: string; message: string };
+  lastSentAt?: string;
+}
+export interface AlertKindInfo {
+  kind: string;
+  group: string;
+  label: string;
+  description: string;
+  default: boolean;
+}
 
 /* ---- downloads ---- */
 export type DownloadState = 'queued' | 'active' | 'verifying' | 'done' | 'failed' | 'cancelled';
