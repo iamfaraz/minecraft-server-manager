@@ -38,6 +38,8 @@ export const config = {
   playitArgs: process.env.MCSM_PLAYIT_ARGS || '',
   /** Where the built web UI lives (served in production). */
   webDist: process.env.MCSM_WEB_DIST || path.resolve(here, '..', '..', 'web', 'dist'),
+  /** LD_PRELOAD shim that lets Bedrock rebind its NetherNet port while the last run's connections are in TIME_WAIT (native/reuseaddr.c). */
+  reuseAddrShim: process.env.MCSM_REUSEADDR_SHIM ?? path.resolve(here, '..', '..', 'native', 'libreuseaddr.so'),
   arch: os.arch(), // 'x64' | 'arm64'
   platform: os.platform(), // 'linux' | 'darwin'
   version: process.env.MCSM_VERSION || '1.6.0',

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { snapshotBaselines } from '../modpacks/ownership.js';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import net from 'node:net';
 import dgram from 'node:dgram';
 import path from 'node:path';
@@ -87,6 +88,10 @@ export class ServerInstance extends EventEmitter {
   /** Bumped by every start and by a stop that interrupts one, so a start waiting for its port knows it was superseded. */
   private startSeq = 0;
   private netherNetRepairs = 0;
+  /** The last run had the SO_REUSEADDR shim, so its TIME_WAIT connections do not block the next bind. */
+  private lastRunReusedAddr = false;
+  /** Whether the run being launched has the shim (set by buildCommand). */
+  private launchReusesAddr = false;
   private waiters: { pred: (ev: ParsedEvent | null, line: string) => boolean; resolve: (v: { ev: ParsedEvent | null; line: string }) => void; timer: NodeJS.Timeout }[] = [];
   private seenDirty: NodeJS.Timeout | null = null;
   private lastOom = false;
@@ -259,10 +264,15 @@ export class ServerInstance extends EventEmitter {
     const env: NodeJS.ProcessEnv = { ...process.env };
     if (this.rec.edition === 'bedrock') {
       env.LD_LIBRARY_PATH = '.';
+      this.launchReusesAddr = false;
       if (config.arch === 'arm64') {
         const box = await which('box64');
         if (!box) throw new HttpError(500, 'box64 is required to run Bedrock on ARM hosts');
         return { cmd: box, args: ['./bedrock_server'], env };
+      }
+      if (config.reuseAddrShim && fs.existsSync(config.reuseAddrShim)) {
+        env.LD_PRELOAD = [config.reuseAddrShim, env.LD_PRELOAD].filter(Boolean).join(':');
+        this.launchReusesAddr = true;
       }
       return { cmd: './bedrock_server', args: [], env };
     }
@@ -303,7 +313,8 @@ export class ServerInstance extends EventEmitter {
       this.setState('error', (e as Error).message);
       throw e;
     }
-    if (this.usesNetherNetListener && (await lingeringTcpSockets(this.rec.port))) {
+    // When the previous run had the shim too, its leftover connections no longer block the bind: start right away.
+    if (this.usesNetherNetListener && !this.lastRunReusedAddr && (await lingeringTcpSockets(this.rec.port))) {
       // Finish in the background so the caller is not held for up to a minute; the console shows what is going on.
       this.waitForPortRelease(run)
         .then((go) => (go ? this.launch() : undefined))
@@ -325,6 +336,7 @@ export class ServerInstance extends EventEmitter {
    * still in TIME_WAIT (60 seconds after each one the server closed, e.g. every status request from the console
    * broadcaster) that bind fails, and Bedrock carries on without NetherNet and without reporting an error.
    * So wait until the port is really free. Resolves false if the start was cancelled meanwhile.
+   * The SO_REUSEADDR shim (native/reuseaddr.c) makes the wait unnecessary, once the run being replaced had it too.
    */
   private async waitForPortRelease(run: number): Promise<boolean> {
     const port = this.rec.port;
@@ -352,6 +364,7 @@ export class ServerInstance extends EventEmitter {
       this.pushLog(`[Blockhost] Starting: ${path.basename(cmd)} ${args.join(' ')}`);
       const proc = spawn(cmd, args, { cwd: this.root, env, stdio: ['pipe', 'pipe', 'pipe'] });
       this.proc = proc;
+      this.lastRunReusedAddr = this.rec.edition === 'bedrock' && this.launchReusesAddr;
       this.liveNeeds = portNeeds(this.rec);
       this.startedAt = new Date();
       this.players.clear();
