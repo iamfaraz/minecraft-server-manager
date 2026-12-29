@@ -179,7 +179,7 @@ export class ServerManager {
       this.lastBackupCheck.set(inst.id, now);
       try {
         await createBackup(inst, { scope: inst.rec.backup.scope || 'world', auto: true, label: 'Scheduled' });
-        await applyRetention(inst.id, inst.rec.backup.keep || 7);
+        await applyRetention(inst.id, { keep: inst.rec.backup.keep || 7, keepDaily: inst.rec.backup.keepDaily, keepWeekly: inst.rec.backup.keepWeekly });
         inst.pushLog('[Blockhost] Scheduled backup complete');
         inst.alert({ kind: 'backup.completed', level: 'info', title: 'Backup done', message: 'The scheduled backup finished.' });
       } catch (e) {
@@ -650,7 +650,14 @@ export class ServerManager {
     if (patch.name !== undefined) rec.name = String(patch.name).trim() || rec.name;
     if (patch.autoStart !== undefined) rec.autoStart = !!patch.autoStart;
     if (patch.restartOnCrash !== undefined) rec.restartOnCrash = !!patch.restartOnCrash;
-    if (patch.backup) rec.backup = { ...rec.backup, ...patch.backup };
+    if (patch.backup) {
+      rec.backup = { ...rec.backup, ...patch.backup };
+      for (const k of ['keepDaily', 'keepWeekly'] as const) {
+        const v = Math.min(100, Math.max(0, Math.round(Number(rec.backup[k] ?? 0)) || 0));
+        if (v) rec.backup[k] = v;
+        else delete rec.backup[k];
+      }
+    }
     if (patch.port !== undefined && Number(patch.port) !== rec.port) {
       this.setPort(inst, 'port', Number(patch.port), false);
       delete rec.portsReleased;

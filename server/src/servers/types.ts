@@ -67,7 +67,7 @@ export interface ServerRecord {
    * preference: at the next start it gets them back if they are still free, and new ones otherwise.
    */
   portsReleased?: boolean;
-  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope };
+  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope; keepDaily?: number; keepWeekly?: number };
   /** Timed restarts, commands, announcements and backups. */
   schedules?: import('./schedule.js').ScheduledTask[];
   /** Stop the server after it has been empty for a while (and, on Java, start it again when someone joins). */

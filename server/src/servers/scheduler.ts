@@ -150,7 +150,7 @@ export class Scheduler {
       }
       case 'backup': {
         await createBackup(inst, { scope: inst.rec.backup?.scope || 'world', auto: true, label: task.name });
-        await applyRetention(inst.id, inst.rec.backup?.keep || 7);
+        await applyRetention(inst.id, { keep: inst.rec.backup?.keep || 7, keepDaily: inst.rec.backup?.keepDaily, keepWeekly: inst.rec.backup?.keepWeekly });
         return { result: 'ok', message: 'Backup taken' };
       }
       case 'command': {

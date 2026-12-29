@@ -16,6 +16,7 @@ import { downloads, sweepPartials, wireBus } from './downloads.js';
 import { notifier } from './notify.js';
 import { perf, startPerf } from './servers/perfMonitor.js';
 import { scheduler } from './servers/scheduler.js';
+import { offsite } from './offsite.js';
 import { users } from './users.js';
 import { audit } from './audit.js';
 import { bus } from './events.js';
@@ -55,6 +56,8 @@ async function main() {
   initInventory((id) => manager.instances.get(id));
   await playit.init();
   await startPerf();
+  await offsite.load();
+  offsite.attach();
   scheduler.start();
 
   await app.listen({ port: config.port, host: config.host, listenTextResolver: (addr) => `listening on ${addr}` });

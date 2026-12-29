@@ -40,7 +40,7 @@ async function mkToken(scopes: string[], extra: Record<string, unknown> = {}) {
 }
 
 test('every internal route has a permission, and the table has no stale entries', () => {
-  const own = routes.filter((r) => /^\w+ \/api\//.test(r) && !/^\w+ \/api\/(auth|tokens|v1|mcp|notifications|users|audit)(\/|$)/.test(r));
+  const own = routes.filter((r) => /^\w+ \/api\//.test(r) && !/^\w+ \/api\/(auth|tokens|v1|mcp|notifications|users|audit|offsite)(\/|$)/.test(r));
   const missing = own.filter((r) => !(r in ROUTE_SCOPES));
   assert.deepEqual(missing, [], `routes without a scope: ${missing.join(', ')}`);
   const stale = Object.keys(ROUTE_SCOPES).filter((r) => !routes.includes(r));
@@ -61,7 +61,7 @@ test('a token reaches v1 and internal routes it has permission for, and nothing 
 
 test('tokens can never touch the account or token management', async () => {
   const { token } = await mkToken(['servers:read', 'system:read', 'system:manage']);
-  for (const [m, u] of [['GET', '/api/auth/2fa'], ['POST', '/api/auth/password'], ['GET', '/api/tokens'], ['POST', '/api/tokens'], ['GET', '/api/tokens/reference'], ['GET', '/api/notifications'], ['POST', '/api/notifications/channels']]) {
+  for (const [m, u] of [['GET', '/api/auth/2fa'], ['POST', '/api/auth/password'], ['GET', '/api/tokens'], ['POST', '/api/tokens'], ['GET', '/api/tokens/reference'], ['GET', '/api/notifications'], ['POST', '/api/notifications/channels'], ['GET', '/api/offsite'], ['PUT', '/api/offsite/config']]) {
     assert.equal((await call(m, u, token, m === 'POST' ? {} : undefined)).statusCode, 403, `${m} ${u}`);
   }
 });

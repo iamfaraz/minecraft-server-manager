@@ -270,6 +270,12 @@ The **Storage** page shows what the data folder holds and lets you clear the par
 - **Runtimes:** downloaded Java versions and the console broadcaster. One that a running server may be using cannot be removed.
 - **World imports:** uploaded worlds waiting to be imported. Servers already created from an import keep their own copy.
 
+## Backups: retention, single files and off-site copies
+
+- **Retention** (server Settings → Backups): *Keep* is the newest scheduled backups. *Also keep one per day / per week* keeps the newest backup of each of the last N days and weeks as well, so you can go back a month without keeping every hourly backup. Backups taken by hand are never deleted automatically.
+- **Single files:** the folder button on a backup opens its contents. Tick files or folders (a player's data file, a config, one dimension) and restore just those. World files can only be restored while the server is stopped.
+- **Off-site copies** (Storage → Off-site backups, owner only): paste an `rclone.conf` made with `rclone config` on any computer (Backblaze B2, S3, Google Drive, Dropbox, SFTP, ...), choose a destination like `b2:my-bucket/blockhost`, and new backups are uploaded to `<destination>/<server id>/`. Blockhost keeps the newest N copies there. Each backup shows whether its off-site copy worked, a failed upload raises a notification, and the Backups tab lists the off-site copies with a button to download one back for restoring. The config holds your storage keys: it is stored in `data/rclone/rclone.conf` (mode 600) and never sent back to the browser.
+
 ## Docker image
 
 The image is published as **`imfaraz/minecraft-server-manager`** for `linux/amd64` (x86_64 servers) and `linux/arm64` (Apple Silicon Macs, ARM boards). `docker compose up -d` pulls it; `docker compose up -d --build` builds from source. Override the name with `MCSM_IMAGE` / `MCSM_IMAGE_TAG` in `.env`.

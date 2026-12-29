@@ -7,6 +7,8 @@ import { fmtBytes, timeAgo } from '../lib/format';
 import type { StorageOverview } from '../lib/types';
 import { Card, ConfirmModal, EditionBadge, Spinner, StatusDot } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { OffsiteCard } from '../components/OffsiteCard';
+import { useMe } from '../lib/me';
 
 /** A horizontal share bar: how much of the data folder each part takes. */
 function Share({ parts, total }: { parts: { label: string; bytes: number; cls: string }[]; total: number }) {
@@ -29,6 +31,7 @@ function Share({ parts, total }: { parts: { label: string; bytes: number; cls: s
 export function Storage() {
   const qc = useQueryClient();
   const toast = useToast();
+  const me = useMe();
   const q = useQuery({ queryKey: ['storage'], queryFn: () => api.get<StorageOverview>('/api/storage'), refetchInterval: 30_000 });
   const [confirm, setConfirm] = useState<{ title: string; body: ReactNode; run: () => Promise<unknown> } | null>(null);
   const act = useMutation({
@@ -138,6 +141,7 @@ export function Storage() {
         </div>
       </Card>
 
+      {me.owner && <OffsiteCard />}
       <ConfirmModal open={!!confirm} onClose={() => setConfirm(null)} onConfirm={() => confirm && act.mutate(confirm.run)} title={confirm?.title ?? ''} body={confirm?.body} confirmLabel="Delete" danger busy={act.isPending} />
     </div>
   );

@@ -87,7 +87,7 @@ export interface ServerSummary {
   modpack?: ModpackRecord;
   /** Gave up its ports while stopped; it gets ports again at the next start. */
   portsReleased?: boolean;
-  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope };
+  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope; keepDaily?: number; keepWeekly?: number };
   installed: boolean;
   createdAt: string;
   updatedAt: string;
@@ -136,7 +136,13 @@ export interface BackupMeta {
   hot: boolean;
   consistent: boolean;
   note?: string;
+  offsite?: { uploadedAt?: string; error?: string; remote?: string };
 }
+
+export interface ArchiveEntry { path: string; size: number; dir: boolean }
+export interface RemoteBackup { id: string; bytes: number; modTime: string; local: boolean }
+export interface OffsiteSettings { enabled: boolean; remote: string; uploadAuto: boolean; uploadManual: boolean; keepRemote: number }
+export interface OffsiteStatus { settings: OffsiteSettings; available: boolean; version: string | null; configured: boolean; remotes: string[]; uploading: number }
 
 export interface PlayitTunnel {
   id: string;

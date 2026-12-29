@@ -39,6 +39,8 @@ export function Settings({ s }: { s: ServerSummary }) {
     major: s.java?.major ?? 'auto',
     schedule: s.backup.schedule,
     keep: s.backup.keep,
+    keepDaily: s.backup.keepDaily ?? 0,
+    keepWeekly: s.backup.keepWeekly ?? 0,
     scope: s.backup.scope,
   });
   useEffect(() => {
@@ -57,7 +59,7 @@ export function Settings({ s }: { s: ServerSummary }) {
         transport: java ? undefined : form.transport,
         advertiseIp: java ? undefined : form.advertiseIp,
         java: java ? { xmxMb: form.xmxMb, xmsMb: form.xmsMb, preset: form.preset, extraArgs: form.extraArgs, major: form.major } : undefined,
-        backup: { schedule: form.schedule, keep: Number(form.keep), scope: form.scope },
+        backup: { schedule: form.schedule, keep: Number(form.keep), scope: form.scope, keepDaily: Number(form.keepDaily), keepWeekly: Number(form.keepWeekly) },
       }),
     onSuccess: () => {
       toast.success(s.state === 'running' ? 'Saved — restart to apply runtime changes' : 'Settings saved');
@@ -236,7 +238,15 @@ export function Settings({ s }: { s: ServerSummary }) {
               </select>
             </Field>
           </div>
-          <p className="mt-2 text-xs text-muted">Scheduled backups only run while the server is online and use the safe hot-backup pipeline.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Also keep one per day for" hint="Days. 0 = off.">
+              <input className="input" type="number" min={0} max={100} value={form.keepDaily} onChange={(e) => setForm({ ...form, keepDaily: Number(e.target.value) })} />
+            </Field>
+            <Field label="Also keep one per week for" hint="Weeks. 0 = off.">
+              <input className="input" type="number" min={0} max={100} value={form.keepWeekly} onChange={(e) => setForm({ ...form, keepWeekly: Number(e.target.value) })} />
+            </Field>
+          </div>
+          <p className="mt-2 text-xs text-muted">Scheduled backups only run while the server is online and use the safe hot-backup pipeline. "Keep" is the newest scheduled backups; the daily and weekly counts keep older ones too, so you can go back further without keeping every backup. Backups you take by hand are never deleted automatically.</p>
         </Card>
 
         <div className="flex justify-end">
