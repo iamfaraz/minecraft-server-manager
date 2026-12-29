@@ -254,9 +254,25 @@ function CreateTokenModal({ open, onClose, data, servers, onCreated }: { open: b
   );
 }
 
+const mcpCommand = (origin: string, token: string) => `claude mcp add --transport http blockhost ${origin}/api/mcp --header "Authorization: Bearer ${token}"`;
+
+const MCP_TOOLS: [string, string][] = [
+  ['list_servers', 'state, players, CPU, memory, recent lag'],
+  ['get_server_stats', '15 minutes of CPU, memory, players and ping'],
+  ['get_tick_health', 'TPS and tick time; Bedrock through the Blockhost Bridge'],
+  ['get_thread_cpu', 'is the main thread maxing out a core?'],
+  ['get_entity_counts', 'Bedrock: entities per dimension and near each player'],
+  ['get_logs', 'console lines, warnings, and known problems explained'],
+  ['get_server_settings', 'heap, JVM flags, server.properties (secrets hidden)'],
+  ['get_config_files', 'Java: paper, spigot, purpur, forge configs'],
+  ['list_addons', 'mods, plugins, behaviour and resource packs'],
+  ['get_system', 'host CPU, memory and disk'],
+];
+
 function RevealModal({ token, info, onClose }: { token: string; info: ApiTokenView; onClose: () => void }) {
   const origin = window.location.origin;
   const curl = `curl -H "Authorization: Bearer ${token}" ${origin}/api/v1/me`;
+  const mcp = mcpCommand(origin, token);
   return (
     <Modal open onClose={onClose} title={`Token created: ${info.name}`} footer={<button className="btn-primary" onClick={onClose}>Done</button>}>
       <div className="space-y-4">
@@ -272,6 +288,13 @@ function RevealModal({ token, info, onClose }: { token: string; info: ApiTokenVi
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-black/30 px-3 py-2 font-mono text-[11px]">{curl}</code>
             <CopyButton text={curl} />
+          </div>
+        </div>
+        <div>
+          <p className="mb-1 text-xs text-muted">Or connect an AI assistant over MCP (Claude Code shown; the tools only read):</p>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded-lg bg-black/30 px-3 py-2 font-mono text-[11px]">{mcp}</code>
+            <CopyButton text={mcp} />
           </div>
         </div>
       </div>
@@ -458,6 +481,28 @@ function ReferenceTab() {
           <p>
             The events websocket accepts the header, or a first message <code>{'{"type":"auth","token":"…"}'}</code> within 5 seconds. Messages look like <code>{'{"event":"server.state","serverId":"…","data":{…}}'}</code>.
           </p>
+        </div>
+      </Card>
+      <Card title="AI assistants (MCP)">
+        <div className="space-y-2 text-sm text-ink/85">
+          <p>
+            <code>{origin}/api/mcp</code> is a Model Context Protocol server (Streamable HTTP), so an AI assistant such as Claude can monitor your servers and suggest what to optimize. Its tools only read; each
+            needs the permission shown in the token dialog, so the <strong>AI assistant (MCP)</strong> preset is enough. It accepts tokens only, not the browser login. It also offers a <code>diagnose_lag</code> prompt.
+          </p>
+          <ul className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+            {MCP_TOOLS.map(([name, what]) => (
+              <li key={name}>
+                <code>{name}</code> <span className="text-muted">{what}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted">
+            Bedrock has no TPS command: the tick rate and entity counts come from the Blockhost Bridge (1.1 or newer), installed from a Bedrock server's Players tab (open a player's Inventory).
+          </p>
+          <div className="flex items-start gap-2">
+            <code className="min-w-0 flex-1 break-all rounded-lg bg-black/30 px-3 py-2 font-mono text-[11px] text-muted">{mcpCommand(origin, '<token>')}</code>
+            <CopyButton text={mcpCommand(origin, '<token>')} />
+          </div>
         </div>
       </Card>
       {q.data.endpoints.map((e) => {

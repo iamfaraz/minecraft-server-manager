@@ -268,7 +268,8 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
     );
   }
 
-  const needsBridge = s.edition === 'bedrock' && bridge && !bridge.ready;
+  const needsBridge = s.edition === 'bedrock' && bridge && (!bridge.ready || bridge.outdated);
+  const updateOnly = !!bridge?.ready && bridge.outdated;
   return (
     <Modal
       open
@@ -285,9 +286,11 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
       <div className="space-y-4">
         {needsBridge && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
-            <p className="font-medium">{bridge.installed ? (bridge.running ? 'Restart the server to turn on inventory management' : 'Inventory management turns on when the server starts') : 'Bedrock needs a small helper to manage inventories'}</p>
+            <p className="font-medium">{updateOnly ? 'A newer version of the helper is available' : bridge.installed ? (bridge.running ? 'Restart the server to turn on inventory management' : 'Inventory management turns on when the server starts') : 'Bedrock needs a small helper to manage inventories'}</p>
             <p className="mt-1 text-xs text-amber-200/80">
-              Bedrock has no command that shows an inventory, so Blockhost adds a script that runs inside this server. Nothing is installed on players' devices.
+              {updateOnly
+                ? 'It also measures the tick rate and counts entities, for finding lag (used by AI assistants over MCP). It takes effect after the next restart.'
+                : "Bedrock has no command that shows an inventory, so Blockhost adds a script that runs inside this server. Nothing is installed on players' devices."}
               {bridge.installed ? '' : ' After installing, restart the server once.'}
             </p>
             {(!bridge.installed || bridge.outdated) && (

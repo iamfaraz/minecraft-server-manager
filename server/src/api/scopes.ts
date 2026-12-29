@@ -17,7 +17,7 @@ export interface ScopeInfo {
 }
 
 export const SCOPES: ScopeInfo[] = [
-  { id: 'servers:read', group: 'Servers', label: 'See servers', description: 'List servers with their status, version, address, players online and CPU/memory use.', risk: 'harmless', examples: ['GET /api/v1/servers', 'GET /api/v1/servers/{id}'] },
+  { id: 'servers:read', group: 'Servers', label: 'See servers', description: 'List servers with their status, version, address, players online, CPU/memory use and tick rate, and (through MCP) their settings with passwords hidden.', risk: 'harmless', examples: ['GET /api/v1/servers', 'GET /api/v1/servers/{id}', 'POST /api/mcp'] },
   { id: 'servers:power', group: 'Servers', label: 'Start and stop', description: 'Start, stop, restart or force-kill servers.', risk: 'changes', examples: ['POST /api/v1/servers/{id}/start', 'POST /api/v1/servers/{id}/restart'] },
   { id: 'servers:settings', group: 'Servers', label: 'Change settings', description: 'Read and change server settings and server.properties (which can hold the RCON password), ports and live world controls (time, weather, rules).', risk: 'changes', examples: ['PATCH /api/servers/{id}', 'PUT /api/servers/{id}/properties'] },
   { id: 'servers:versions', group: 'Servers', label: 'Change versions', description: 'Change the Minecraft version or server type, reinstall, and apply server updates.', risk: 'changes', examples: ['POST /api/servers/{id}/updates/apply', 'POST /api/servers/{id}/reinstall'] },
@@ -52,10 +52,12 @@ export const PRESETS: { id: string; label: string; description: string; scopes: 
   { id: 'discord', label: 'Discord bot', description: 'Show status and players, and let players start a server.', scopes: ['servers:read', 'players:read', 'servers:power'] },
   { id: 'home-assistant', label: 'Home Assistant', description: 'Sensors for status and players, buttons for start/stop.', scopes: ['servers:read', 'players:read', 'servers:power', 'system:read'] },
   { id: 'script', label: 'Script', description: 'Nothing ticked: choose what the script needs.', scopes: [] },
+  { id: 'mcp', label: 'AI assistant (MCP)', description: 'Read-only monitoring for an AI assistant over MCP: stats, tick rate, logs, settings, add-ons and configs. Nothing that changes a server.', scopes: ['servers:read', 'players:read', 'console:read', 'content:read', 'files:read', 'system:read'] },
   { id: 'phone', label: 'Phone app', description: 'Everything the web app can do.', scopes: SCOPES.map((s) => s.id) },
 ];
 
-/** Internal routes (method + Fastify route pattern) and the scope each needs. Session-only routes are not listed. */
+/** Internal routes (method + Fastify route pattern) and the scope each needs. Session-only routes are not listed, nor are
+ * routes that declare their scope themselves (/api/v1, and /api/mcp whose tools each check their own). */
 export const ROUTE_SCOPES: Record<string, string> = {
   // servers
   'GET /api/servers': 'servers:read',
