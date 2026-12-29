@@ -40,7 +40,7 @@ async function mkToken(scopes: string[], extra: Record<string, unknown> = {}) {
 }
 
 test('every internal route has a permission, and the table has no stale entries', () => {
-  const own = routes.filter((r) => /^\w+ \/api\//.test(r) && !/^\w+ \/api\/(auth|tokens|v1|mcp|notifications|users|audit|offsite)(\/|$)/.test(r));
+  const own = routes.filter((r) => /^\w+ \/api\//.test(r) && !/^\w+ \/api\/(auth|tokens|v1|mcp|notifications|users|audit|offsite|public|discord)(\/|$)/.test(r));
   const missing = own.filter((r) => !(r in ROUTE_SCOPES));
   assert.deepEqual(missing, [], `routes without a scope: ${missing.join(', ')}`);
   const stale = Object.keys(ROUTE_SCOPES).filter((r) => !routes.includes(r));

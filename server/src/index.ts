@@ -17,6 +17,8 @@ import { notifier } from './notify.js';
 import { perf, startPerf } from './servers/perfMonitor.js';
 import { scheduler } from './servers/scheduler.js';
 import { offsite } from './offsite.js';
+import { startChatBridge } from './chatBridge.js';
+import { startLiveMap } from './map.js';
 import { users } from './users.js';
 import { audit } from './audit.js';
 import { bus } from './events.js';
@@ -58,6 +60,9 @@ async function main() {
   await startPerf();
   await offsite.load();
   offsite.attach();
+  const chat = startChatBridge(() => manager.all());
+  await chat.load();
+  startLiveMap(() => manager.all());
   scheduler.start();
 
   await app.listen({ port: config.port, host: config.host, listenTextResolver: (addr) => `listening on ${addr}` });
@@ -71,6 +76,7 @@ async function main() {
     const force = setTimeout(() => process.exit(1), config.stopTimeoutMs + 30_000);
     try {
       scheduler.stop();
+      chat.stop();
       await broadcaster.shutdown();
       await manager.shutdown();
       await perf.stop();

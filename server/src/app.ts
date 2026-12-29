@@ -13,6 +13,8 @@ import { notificationRoutes } from './routes/notifications.js';
 import { perfRoutes } from './routes/perf.js';
 import { scheduleRoutes } from './routes/schedule.js';
 import { offsiteRoutes } from './routes/offsite.js';
+import { publicRoutes } from './routes/public.js';
+import { communityRoutes } from './routes/community.js';
 import { userRoutes } from './routes/users.js';
 import { audit, registerAudit } from './audit.js';
 import { notifier } from './notify.js';
@@ -54,6 +56,8 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
   await app.register(perfRoutes);
   await app.register(scheduleRoutes);
   await app.register(offsiteRoutes);
+  await app.register(publicRoutes);
+  await app.register(communityRoutes);
   await app.register(userRoutes);
   await app.register(wsRoutes);
 }

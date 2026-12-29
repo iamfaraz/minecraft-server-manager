@@ -7,6 +7,7 @@ import type { Alert, AlertKindInfo, ChannelKind, NotifyChannel } from '../lib/ty
 import { Card, ConfirmModal, EmptyState, Field, Modal, Segmented, Spinner, Toggle } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { useServers } from '../hooks/useServers';
+import { DiscordBotCard } from '../components/DiscordBotCard';
 
 const KIND_LABEL: Record<ChannelKind, string> = { discord: 'Discord', webhook: 'Webhook', ntfy: 'ntfy (phone push)' };
 const URL_HINT: Record<ChannelKind, string> = {
@@ -231,6 +232,8 @@ export function Notifications() {
           <AlertList alerts={alerts.data?.alerts ?? []} />
         )}
       </Card>
+
+      <DiscordBotCard />
 
       {editing && <ChannelEditor draft={editing} kinds={kinds} onClose={() => setEditing(null)} />}
       <ConfirmModal open={!!removing} onClose={() => setRemoving(null)} onConfirm={() => removing && remove.mutate(removing.id)} title={`Remove "${removing?.name}"?`} body="Blockhost stops sending to it. The webhook itself is not deleted." confirmLabel="Remove" danger busy={remove.isPending} />

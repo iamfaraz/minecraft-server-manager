@@ -234,6 +234,12 @@ Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) se
 
 **Tick rate.** On Java the server is asked directly (`tps`/`mspt` on Paper and Purpur, `tick query` on vanilla, Fabric and Quilt 1.20.3+, `forge tps`/`neoforge tps`), with the replies kept out of the console, and every *Can't keep up!* warning is counted. Bedrock has no such command, so the **Blockhost Bridge** (1.1 or newer, see above) times every tick from inside the game. It reports any tick over a second as a lag spike, and it can count entities on request. If a server still runs Bridge 1.0, the inventory dialog offers **Update the helper**, which takes effect at the next restart. Per-thread CPU needs a Linux host.
 
+## Sharing with friends: status page, Discord chat and live map
+
+- **Public status page** (server → Share): a link anyone can open without logging in, showing whether the server is up (or sleeping), who is online, an optional message, and how to join from Java, Bedrock and consoles. The link holds a random token; making a new link retires the old one. Player names can be hidden.
+- **Discord chat bridge** (server → Share; the bot is set once under Notifications): messages in a Discord channel show up in game, and on Java the game chat is posted to the channel. Joins, leaves, starts and stops are posted for both editions (Bedrock does not print chat to its console, so Bedrock chat itself is not relayed to Discord). The bot needs the *Message Content* intent and permission to post in the channel.
+- **Live map** (server → Map): on Java, *Install BlueMap* adds the BlueMap plugin or mod, accepts its resource download, and keeps its web server on localhost; Blockhost shows the 3D map in the page behind the same login. On Bedrock, the map shows where each player is, live, from the Blockhost Bridge (1.2 or later; update it from the Overview page).
+
 ## Remote play (playit.gg)
 
 1. **Network → Remote play → Enable playit tunnels.** The agent is downloaded (or the bundled binary is used) and started.

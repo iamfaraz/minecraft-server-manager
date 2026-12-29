@@ -74,6 +74,12 @@ export interface ServerRecord {
   autoStop?: import('./schedule.js').AutoStop;
   /** Stopped by auto-stop and waiting for a player to join. */
   sleeping?: boolean;
+  /** A page anyone with the link can open: status, players and how to join. */
+  publicPage?: { enabled: boolean; token: string; showPlayers: boolean; address?: string; message?: string };
+  /** Relay chat between the game and a Discord channel (the bot is set up once, by the owner). */
+  chatBridge?: { enabled: boolean; channelId: string; joins: boolean };
+  /** Live map: BlueMap on Java (served through Blockhost), player positions on Bedrock. */
+  map?: { bluemapPort?: number };
   installed: boolean;
   lastRunning: boolean;
   /** The updates the last "update available" alert was about, so each is announced once. */

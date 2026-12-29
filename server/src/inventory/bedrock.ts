@@ -140,6 +140,15 @@ export async function bridgePerf(inst: ServerInstance, opts: { entities?: boolea
   return rest;
 }
 
+/** Every online player's position (bridge 1.2+), for the live map. */
+export async function bridgePlayers(inst: ServerInstance): Promise<{ name: string; dimension: string; x: number; y: number; z: number; yaw: number }[]> {
+  const c = channel(inst.id);
+  if (inst.state === 'running' && c.ready && c.version < 3) throw new HttpError(409, 'The Blockhost Bridge on this server is too old to show player positions. Update it from the server\'s Overview page, then restart the server.');
+  const res = await rpc(inst, { op: 'players' });
+  if (!res?.ok) throw new HttpError(409, res?.error === 'Unknown operation players' ? 'The Blockhost Bridge on this server is too old to show player positions. Update it, then restart the server.' : res?.error || 'The bridge could not answer');
+  return res.players ?? [];
+}
+
 async function bundledVersion(): Promise<number[] | null> {
   const m = await readJson<{ header?: { version?: number[]; uuid?: string } } | null>(path.join(config.addonsDir, 'blockhost-bridge', 'manifest.json'), null);
   return m?.header?.version ?? null;
