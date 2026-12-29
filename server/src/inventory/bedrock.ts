@@ -28,13 +28,15 @@ interface Stored {
 
 interface Channel {
   ready: boolean;
+  /** The version the bridge reported when it started (1 for Bridge 1.0). */
+  version: number;
   waiting: Map<string, { parts: string[]; resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
   eventParts: string[];
 }
 const channels = new Map<string, Channel>();
 const channel = (id: string): Channel => {
   let c = channels.get(id);
-  if (!c) channels.set(id, (c = { ready: false, waiting: new Map(), eventParts: [] }));
+  if (!c) channels.set(id, (c = { ready: false, version: 0, waiting: new Map(), eventParts: [] }));
   return c;
 };
 
@@ -80,7 +82,10 @@ export function init(find: (id: string) => ServerInstance | undefined): void {
     }
     const inst = lookup(serverId);
     if (!inst) return;
-    if (event.event === 'ready') c.ready = true;
+    if (event.event === 'ready') {
+      c.ready = true;
+      c.version = Number(event.version) || 1;
+    } else if (event.event === 'lag' && Number(event.ms) > 0) inst.ticks.addLag({ t: Date.now(), msBehind: Number(event.ms), ticksBehind: Math.round(Number(event.ms) / 50), source: 'bridge', players: Number(event.players) || 0 });
     else if (event.event === 'snapshot' && event.inventory?.player) saveSnapshot(inst, event.inventory).catch(() => {});
     else if (event.event === 'spawn' && event.player) flushQueue(inst, event.player).catch(() => {});
   });
@@ -121,6 +126,19 @@ function rpc(inst: ServerInstance, request: Record<string, unknown>): Promise<an
 const isOnline = (inst: ServerInstance, player: string) => inst.state === 'running' && [...inst.players.keys()].some((k) => k === player.toLowerCase());
 
 /* ---------------- bridge install / status ---------------- */
+
+/**
+ * Tick rate and entity counts from inside a running Bedrock server (bridge 1.1+). Bedrock has no tps command;
+ * the bridge times every tick on the game's own thread.
+ */
+export async function bridgePerf(inst: ServerInstance, opts: { entities?: boolean; radius?: number } = {}): Promise<any> {
+  const c = channel(inst.id);
+  if (inst.state === 'running' && c.ready && c.version < 2) throw new HttpError(409, 'The Blockhost Bridge on this server is version 1.0, which cannot measure the tick rate. Update it in Blockhost (Players tab, open any player\'s Inventory), then restart the server.');
+  const res = await rpc(inst, { op: 'perf', entities: opts.entities !== false, radius: opts.radius ?? 64 });
+  if (!res?.ok) throw new HttpError(409, res?.error === 'Unknown operation perf' ? 'The Blockhost Bridge on this server is too old to measure the tick rate. Update it, then restart the server.' : res?.error || 'The bridge could not measure');
+  const { ok: _ok, ...rest } = res;
+  return rest;
+}
 
 async function bundledVersion(): Promise<number[] | null> {
   const m = await readJson<{ header?: { version?: number[]; uuid?: string } } | null>(path.join(config.addonsDir, 'blockhost-bridge', 'manifest.json'), null);

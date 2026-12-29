@@ -15,6 +15,7 @@ import { portNeeds, type PortConflict, type PortNeed } from './ports.js';
 import { HOST_MARK, bannerLines, defaultStyle, detectStyle, hostPrefix, levelFor, type HostLevel, type LogStyle } from './hostlog.js';
 import type { OnlinePlayer, PingResult, ServerRecord, ServerState, ServerSummary, StatsSample } from './types.js';
 import { ensureJava } from '../versions/runtime.js';
+import { TickTracker } from './ticks.js';
 import { javaMajorFor, syncJavaProperties, geyserEnv } from '../install/java.js';
 import { syncBedrockProperties, resolveAdvertiseIp } from '../install/bedrock.js';
 
@@ -68,6 +69,8 @@ export class ServerInstance extends EventEmitter {
   players = new Map<string, OnlinePlayer>();
   seen = new Map<string, SeenPlayer>();
   stats: StatsSample[] = [];
+  /** Lag warnings and the last tick-rate measurement (see ticks.ts). */
+  ticks = new TickTracker();
   ping: PingResult | null = null;
   /** Bedrock-side reachability of Geyser on a Java server (RakNet ping on the Geyser port). */
   geyserPing: PingResult | null = null;
@@ -453,6 +456,7 @@ export class ServerInstance extends EventEmitter {
     if (!hidden) this.pushLog(line);
     for (const t of this.taps) t(line);
     if (/OutOfMemoryError/.test(line)) this.lastOom = true;
+    if (this.rec.edition === 'java') this.ticks.onLine(line);
     // Bedrock prints this when it runs on RakNet but its version only lets players in over NetherNet.
     if (/NetherNet is the only supported transport type/.test(line)) {
       this.pushLog('[Blockhost] This Bedrock version only accepts players over NetherNet, so nobody can join right now. Set Network transport to NetherNet under Settings and restart the server.');

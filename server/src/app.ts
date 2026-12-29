@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { eventRoutes } from './api/events.js';
 import { registerTokenActivity } from './api/guard.js';
 import { tokens } from './api/tokens.js';
+import { mcpRoutes } from './mcp/route.js';
 import { authRoutes } from './routes/auth.js';
 import { contentRoutes } from './routes/content.js';
 import { downloadRoutes } from './routes/downloads.js';
@@ -32,6 +33,7 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
   await app.register(authRoutes);
   await app.register(tokenRoutes);
   await app.register(v1Routes, { prefix: V1_PREFIX });
+  await app.register(mcpRoutes);
   await app.register(eventRoutes);
   await app.register(serverRoutes);
   await app.register(miscRoutes);

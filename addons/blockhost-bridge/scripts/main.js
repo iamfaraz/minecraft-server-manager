@@ -6,6 +6,9 @@
 // Replies are split into parts because log lines have a length limit. The script also reports, unasked:
 //   BHEVT 0 1/1 {"event":"spawn","player":"Steve"}            when a player has fully joined
 //   BHEVT 0 1/2 {"event":"snapshot","inventory":{...}}        a player's inventory as they leave, and every few minutes
+//   BHEVT 0 1/1 {"event":"lag","ms":2300,...}                 when one tick took over a second (the server stalled)
+// It also times every tick, so `{"op":"perf"}` (no player needed) answers with the real tick rate and entity counts:
+// Bedrock has no tps command, and scripts run on the same main thread as the game, so a slow tick shows up here.
 // The manager needs `content-log-console-output-enabled=true` to see any of this; it sets that when installing.
 import { EquipmentSlot, ItemStack, system, world } from '@minecraft/server';
 
@@ -104,6 +107,97 @@ const OPS = {
   },
 };
 
+/* ---------------- tick timing ---------------- */
+
+// Wall-clock gap between consecutive ticks, for the last minute at 20 TPS. A healthy tick is 50 ms apart.
+const GAPS = 1200;
+const gaps = new Float64Array(GAPS);
+let gapCount = 0;
+let gapHead = 0;
+let lastTickAt = 0;
+let lastLagReport = 0;
+let pendingStall = null;
+const STALL_MS = 1000;
+
+system.runInterval(() => {
+  const now = Date.now();
+  if (lastTickAt) {
+    const gap = now - lastTickAt;
+    gaps[gapHead] = gap;
+    gapHead = (gapHead + 1) % GAPS;
+    gapCount = Math.min(gapCount + 1, GAPS);
+    if (gap >= STALL_MS) {
+      // Report at most one stall every 5 s, folding the ones in between into it.
+      pendingStall = pendingStall ? { ms: pendingStall.ms + gap, worst: Math.max(pendingStall.worst, gap), count: pendingStall.count + 1 } : { ms: gap, worst: gap, count: 1 };
+    }
+    if (pendingStall && now - lastLagReport >= 5000) {
+      lastLagReport = now;
+      const stall = pendingStall;
+      pendingStall = null;
+      send('BHEVT', '0', { event: 'lag', ms: stall.ms, worst: stall.worst, stalls: stall.count, players: world.getAllPlayers().length });
+    }
+  }
+  lastTickAt = now;
+}, 1);
+
+/** Tick-rate figures over the most recent `n` ticks. */
+function tickWindow(n) {
+  const count = Math.min(n, gapCount);
+  if (!count) return null;
+  const list = [];
+  for (let i = 1; i <= count; i++) list.push(gaps[(gapHead - i + GAPS) % GAPS]);
+  const total = list.reduce((a, b) => a + b, 0);
+  const sorted = [...list].sort((a, b) => a - b);
+  const pct = (p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
+  return {
+    ticks: count,
+    seconds: Math.round(total) / 1000,
+    tps: Math.round(Math.min(20, (count * 1000) / Math.max(total, 1)) * 100) / 100,
+    avgMs: Math.round((total / count) * 10) / 10,
+    p95Ms: pct(95),
+    maxMs: sorted[sorted.length - 1],
+    over100ms: list.filter((g) => g > 100).length,
+  };
+}
+
+const DIMENSIONS = ['overworld', 'nether', 'the_end'];
+const top = (counts, n) =>
+  Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([type, count]) => ({ type, count }));
+
+/** Loaded entities per dimension and type, and how crowded the area around each player is. */
+function entityReport(radius) {
+  const dimensions = [];
+  for (const id of DIMENSIONS) {
+    let entities;
+    try {
+      entities = world.getDimension(id).getEntities();
+    } catch {
+      continue;
+    }
+    const counts = {};
+    for (const e of entities) counts[e.typeId] = (counts[e.typeId] ?? 0) + 1;
+    dimensions.push({ dimension: id, total: entities.length, items: counts['minecraft:item'] ?? 0, top: top(counts, 15) });
+  }
+  const players = world.getAllPlayers().map((p) => {
+    const nearby = p.dimension.getEntities({ location: p.location, maxDistance: radius }).filter((e) => e.typeId !== 'minecraft:player');
+    const counts = {};
+    for (const e of nearby) counts[e.typeId] = (counts[e.typeId] ?? 0) + 1;
+    const l = p.location;
+    return { player: p.name, dimension: p.dimension.id.replace('minecraft:', ''), location: [Math.round(l.x), Math.round(l.y), Math.round(l.z)], nearby: nearby.length, top: top(counts, 8) };
+  });
+  return { radius, dimensions, players };
+}
+
+const GLOBAL_OPS = {
+  perf: (r) => ({
+    tick: { last1s: tickWindow(20), last10s: tickWindow(200), last60s: tickWindow(GAPS), currentTick: system.currentTick },
+    entities: r.entities === false ? null : entityReport(Math.max(8, Math.min(Number(r.radius) || 64, 128))),
+  }),
+};
+
 system.afterEvents.scriptEventReceive.subscribe((event) => {
   if (event.id !== 'blockhost:rpc') return;
   let request;
@@ -114,6 +208,8 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
   }
   const reply = (body) => send('BHRPC', request.id, body);
   try {
+    const global = GLOBAL_OPS[request.op];
+    if (global) return reply({ ok: true, ...global(request) });
     const run = OPS[request.op];
     if (!run) throw new Error(`Unknown operation ${request.op}`);
     const player = findPlayer(request.player);
@@ -137,4 +233,4 @@ world.afterEvents.playerSpawn.subscribe((event) => {
   if (event.initialSpawn) send('BHEVT', '0', { event: 'spawn', player: event.player.name });
 });
 system.runInterval(() => world.getAllPlayers().forEach(snapshot), 6000);
-system.run(() => send('BHEVT', '0', { event: 'ready', version: 1 }));
+system.run(() => send('BHEVT', '0', { event: 'ready', version: 2 }));

@@ -197,6 +197,34 @@ It works for players who are online and for players who are not, on both edition
 - Bedrock players who have not joined since the helper was installed have nothing on record yet; you can still queue changes for them.
 - Item pictures are downloaded on first use from Mojang's public resource pack samples on GitHub and cached under `data/cache/icons`. Skins come from Mojang, or from GeyserMC's skin service for Bedrock accounts, which means the player's account id is sent to that service to look the skin up. Without internet the editor still works and shows initials instead.
 
+## AI monitoring (MCP)
+
+Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can watch your servers and work out what to optimize. The endpoint is `/api/mcp` (Streamable HTTP). It takes an access token, never the browser login, and every tool only reads.
+
+1. Under **API access**, create a token with the **AI assistant (MCP)** preset (see servers, players, console, mods, files and system; nothing that changes anything).
+2. Connect, for example in Claude Code:
+
+   ```sh
+   claude mcp add --transport http blockhost https://your-host/api/mcp --header "Authorization: Bearer bh_…"
+   ```
+
+3. Ask things like "why does Gondor lag?" (there is also a `diagnose_lag` prompt).
+
+| Tool | What it reads |
+| --- | --- |
+| `list_servers` | State, uptime, players, CPU, memory, heap limit, disk, recent lag |
+| `get_server_stats` | The last 15 minutes of CPU, memory, players and ping (a sample every 5 s), with averages, p95 and peaks |
+| `get_tick_health` | TPS and time per tick (50 ms is the budget), plus recorded lag spikes |
+| `get_thread_cpu` | The busiest threads: is the game's main thread maxing out a core? |
+| `get_entity_counts` | Bedrock: entities per dimension and type, and how crowded the area around each player is |
+| `get_logs` | Console lines, filtered to warnings or to known problems, each with what it usually means |
+| `get_server_settings` | Heap, JVM flags, auto-restart, backups and `server.properties` (passwords and secrets hidden) |
+| `get_config_files` | Java: `bukkit.yml`, `spigot.yml`, Paper, Purpur, Forge and common performance-mod configs |
+| `list_addons` | Mods and plugins, or Bedrock behaviour and resource packs |
+| `get_system` | Host CPU, load, memory, container limits and disk |
+
+**Tick rate.** On Java the server is asked directly (`tps`/`mspt` on Paper and Purpur, `tick query` on vanilla, Fabric and Quilt 1.20.3+, `forge tps`/`neoforge tps`), with the replies kept out of the console, and every *Can't keep up!* warning is counted. Bedrock has no such command, so the **Blockhost Bridge** (1.1 or newer, see above) times every tick from inside the game. It reports any tick over a second as a lag spike, and it can count entities on request. If a server still runs Bridge 1.0, the inventory dialog offers **Update the helper**, which takes effect at the next restart. Per-thread CPU needs a Linux host.
+
 ## Remote play (playit.gg)
 
 1. **Network → Remote play → Enable playit tunnels.** The agent is downloaded (or the bundled binary is used) and started.
