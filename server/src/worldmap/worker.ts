@@ -10,6 +10,7 @@ import { unknownBlocks } from './colors.js';
 import { LevelDb } from './leveldb.js';
 import { decodePng, encodePng } from './png.js';
 import { downscale, listTiles, renderTile, tileHash, TILE } from './render.js';
+import { clusterSignatures, recordMarkers, scanChunks } from './structures.js';
 import type { Dimension } from './subchunk.js';
 import type { MapManifest, RenderJob } from './types.js';
 
@@ -37,7 +38,7 @@ export function runJob(job: RenderJob, progress: (done: number, total: number) =
   const started = Date.now();
   const db = LevelDb.open(job.source.dbDir);
   try {
-    const manifest: MapManifest = { version: 1, renderedAt: new Date().toISOString(), durationMs: 0, dims: {}, unknownBlocks: [], changedTiles: 0 };
+    const manifest: MapManifest = { version: 1, renderedAt: new Date().toISOString(), durationMs: 0, dims: {}, unknownBlocks: [], changedTiles: 0, markers: recordMarkers(db) };
     const plans = job.dims.map((dim) => ({ dim, tiles: listTiles(db, dim as Dimension) }));
     const total = plans.reduce((n, p) => n + p.tiles.size, 0);
     let done = 0;
@@ -46,6 +47,7 @@ export function runJob(job: RenderJob, progress: (done: number, total: number) =
       const prev = job.previous?.dims[dim];
       const hashes: Record<string, string> = {};
       const changed: Array<[number, number]> = [];
+      const signatures: Record<string, Record<string, Record<string, number>>> = {};
       let chunks = 0;
       for (const [key, set] of tiles) {
         const [tx, tz] = key.split(',').map(Number);
@@ -57,6 +59,9 @@ export function runJob(job: RenderJob, progress: (done: number, total: number) =
           write(tileFile(job.outDir, dim, 0, tx, tz), img.color);
           write(tileFile(job.outDir, dim, 0, tx, tz, true), img.data);
           changed.push([tx, tz]);
+          signatures[key] = scanChunks(db, dim as Dimension, set);
+        } else {
+          signatures[key] = prev?.signatures?.[key] ?? scanChunks(db, dim as Dimension, set);
         }
         progress(++done, total);
       }
@@ -103,7 +108,8 @@ export function runJob(job: RenderJob, progress: (done: number, total: number) =
         level = fresh ? presentUp : parents;
         present = presentUp;
       }
-      manifest.dims[dim] = { tiles: [...tiles.keys()], hashes, bounds, minZoom, chunks };
+      manifest.dims[dim] = { tiles: [...tiles.keys()], hashes, bounds, minZoom, chunks, signatures };
+      manifest.markers.push(...clusterSignatures(dim, Object.assign({}, ...Object.values(signatures))));
       manifest.changedTiles += changed.length;
     }
     manifest.unknownBlocks = unknownBlocks();

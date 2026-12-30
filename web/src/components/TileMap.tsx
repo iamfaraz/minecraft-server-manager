@@ -1,9 +1,23 @@
-import { Layers, LocateFixed, Minus, Plus } from 'lucide-react';
+import { Layers, LocateFixed, MapPin, Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type MapPlayer = { name: string; x: number; y: number; z: number; yaw: number };
 export type DimInfo = { bounds: { minX: number; maxX: number; minZ: number; maxZ: number }; minZoom: number; tiles: string[] };
 export type Biomes = Record<string, { name: string; color: string }>;
+export type MapMarker = { dim: number; kind: string; label: string; x: number; z: number; exact: boolean };
+
+export const MARKER_COLORS: Record<string, string> = {
+  village: '#facc15',
+  portal: '#a855f7',
+  fortress: '#ef4444',
+  bastion: '#f59e0b',
+  ancient_city: '#22d3ee',
+  trial_chambers: '#fb923c',
+  stronghold: '#84cc16',
+  monument: '#2dd4bf',
+  end_city: '#e879f9',
+  ruined_portal: '#c084fc',
+};
 
 const TILE = 512;
 const MAX_SCALE = 8;
@@ -79,7 +93,7 @@ function BiomeTile({ load, tx, tz, biomes, style }: { load: (tx: number, tz: num
  * A pan-and-zoom view of rendered map tiles (north is up), with players drawn on top.
  * Tiles live at {base}/{zoom}/{tx}_{tz}.png; zoom 0 is one pixel per block, each level out halves that.
  */
-export function TileMap({ base, version, dim, players, biomes, focus }: { base: string; version: string; dim: DimInfo; players: MapPlayer[]; biomes: Biomes; focus?: MapPlayer | null }) {
+export function TileMap({ base, version, dim, players, biomes, markers = [], focus }: { base: string; version: string; dim: DimInfo; players: MapPlayer[]; biomes: Biomes; markers?: MapMarker[]; focus?: { x: number; z: number } | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 560 });
   const fit = useCallback(() => {
@@ -90,6 +104,7 @@ export function TileMap({ base, version, dim, players, biomes, focus }: { base: 
   const [view, setView] = useState(() => ({ cx: 0, cz: 0, scale: 1 }));
   const [hover, setHover] = useState<{ x: number; z: number; y?: number; biome?: string } | null>(null);
   const [showBiomes, setShowBiomes] = useState(false);
+  const [showPlaces, setShowPlaces] = useState(true);
   const load = useDataTiles(base, version);
   const drag = useRef<{ x: number; y: number; cx: number; cz: number; moved: boolean } | null>(null);
   const fitted = useRef('');
@@ -217,6 +232,23 @@ export function TileMap({ base, version, dim, players, biomes, focus }: { base: 
         return <BiomeTile key={`b${tx}_${tz}`} load={load} tx={tx} tz={tz} biomes={biomes} style={{ left, top, width: px + 0.5, height: px + 0.5 }} />;
       })}
       <svg className="pointer-events-none absolute inset-0 h-full w-full">
+        {showPlaces &&
+          markers.map((m) => {
+            const [x, y] = toScreen(m.x, m.z);
+            if (x < -100 || y < -40 || x > size.w + 100 || y > size.h + 40) return null;
+            const c = MARKER_COLORS[m.kind] ?? '#e5e7eb';
+            return (
+              <g key={`${m.kind}${m.x},${m.z}`} transform={`translate(${x} ${y})`} opacity={m.exact ? 1 : 0.9}>
+                <title>{`${m.label}${m.exact ? '' : ' (likely, found from its blocks)'} · ${m.x}, ${m.z}`}</title>
+                <rect x={-5} y={-5} width={10} height={10} transform="rotate(45)" fill={c} stroke="#0b1118" strokeWidth="1.5" strokeDasharray={m.exact ? undefined : '2 1.5'} />
+                {view.scale >= 0.25 && (
+                  <text y={20} textAnchor="middle" fontSize="11" fill="#f3f4f6" stroke="#0b1118" strokeWidth="3" paintOrder="stroke" fontStyle={m.exact ? undefined : 'italic'}>
+                    {m.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
         {players.map((p, i) => {
           const [x, y] = toScreen(p.x, p.z);
           const c = COLORS[i % COLORS.length];
@@ -234,6 +266,7 @@ export function TileMap({ base, version, dim, players, biomes, focus }: { base: 
         <button className="btn-ghost btn-sm bg-[#0b1118]/80" title="Zoom in" aria-label="Zoom in" onClick={() => zoomAt(2)}><Plus className="size-4" /></button>
         <button className="btn-ghost btn-sm bg-[#0b1118]/80" title="Zoom out" aria-label="Zoom out" onClick={() => zoomAt(0.5)}><Minus className="size-4" /></button>
         <button className="btn-ghost btn-sm bg-[#0b1118]/80" title="Show the whole map" aria-label="Show the whole map" onClick={() => setView(fit())}><LocateFixed className="size-4" /></button>
+        <button className={`btn-ghost btn-sm bg-[#0b1118]/80 ${showPlaces ? 'text-accent' : ''}`} title="Show places (villages, portals, structures)" aria-label="Show places" aria-pressed={showPlaces} onClick={() => setShowPlaces((b) => !b)}><MapPin className="size-4" /></button>
         <button className={`btn-ghost btn-sm bg-[#0b1118]/80 ${showBiomes ? 'text-accent' : ''}`} title="Colour by biome" aria-label="Colour by biome" aria-pressed={showBiomes} onClick={() => setShowBiomes((b) => !b)}><Layers className="size-4" /></button>
       </div>
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-[#0b1118]/85 px-2.5 py-1.5 font-mono text-xs text-[#e5e7eb]">

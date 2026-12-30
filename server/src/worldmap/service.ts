@@ -67,6 +67,7 @@ export class WorldMapService {
             durationMs: m.durationMs,
             changedTiles: m.changedTiles,
             unknownBlocks: m.unknownBlocks,
+            markers: m.markers ?? [],
             dims: Object.fromEntries(Object.entries(m.dims).map(([d, v]) => [d, { bounds: v.bounds, minZoom: v.minZoom, tiles: v.tiles, chunks: v.chunks }])),
           }
         : null,

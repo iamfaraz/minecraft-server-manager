@@ -7,7 +7,7 @@ import type { ServerSummary } from '../../lib/types';
 import { BridgeNotice } from '../../components/BridgeNotice';
 import { Card, EmptyState, Segmented, Spinner } from '../../components/ui';
 import { useToast } from '../../components/Toast';
-import { TileMap, type Biomes, type DimInfo } from '../../components/TileMap';
+import { MARKER_COLORS, TileMap, type Biomes, type DimInfo, type MapMarker } from '../../components/TileMap';
 
 type MapStatus =
   | { kind: 'positions' }
@@ -76,7 +76,7 @@ type RenderStatus = {
   supported: boolean;
   job: { state: 'idle' | 'snapshot' | 'rendering' | 'error'; done: number; total: number; error?: string };
   renderEveryHours: number;
-  rendered: null | { at: string; durationMs: number; changedTiles: number; unknownBlocks: string[]; dims: Record<string, DimInfo & { chunks: number }> };
+  rendered: null | { at: string; durationMs: number; changedTiles: number; unknownBlocks: string[]; markers: MapMarker[]; dims: Record<string, DimInfo & { chunks: number }> };
   biomes: Biomes;
 };
 const DIM_NUM: Record<string, string> = { overworld: '0', nether: '1', the_end: '2' };
@@ -147,7 +147,7 @@ function RenderControls({ s, st }: { s: ServerSummary; st: RenderStatus }) {
 
 function BedrockMap({ s }: { s: ServerSummary }) {
   const [dim, setDim] = useState('overworld');
-  const [focus, setFocus] = useState<Pos | null>(null);
+  const [focus, setFocus] = useState<{ x: number; z: number } | null>(null);
   const q = useQuery({ queryKey: ['map-players', s.id], queryFn: () => api.get<{ running: boolean; players: Pos[] }>(`/api/servers/${s.id}/map/players`), refetchInterval: 5000, retry: false });
   const r = useQuery({
     queryKey: ['map-render', s.id],
@@ -157,6 +157,7 @@ function BedrockMap({ s }: { s: ServerSummary }) {
   const here = (q.data?.players ?? []).filter((p) => p.dimension === dim);
   const st = r.data;
   const info = st?.rendered?.dims[DIM_NUM[dim]];
+  const places = (st?.rendered?.markers ?? []).filter((m) => String(m.dim) === DIM_NUM[dim]);
   return (
     <div className="space-y-4">
       <BridgeNotice s={s} why="to show where players are" />
@@ -167,7 +168,7 @@ function BedrockMap({ s }: { s: ServerSummary }) {
             {!st ? (
               <div className="flex justify-center py-10"><Spinner /></div>
             ) : info && st.rendered ? (
-              <TileMap base={`/api/servers/${s.id}/map/tiles/${DIM_NUM[dim]}`} version={st.rendered.at} dim={info} players={here} biomes={st.biomes} focus={focus} />
+              <TileMap base={`/api/servers/${s.id}/map/tiles/${DIM_NUM[dim]}`} version={st.rendered.at} dim={info} players={here} biomes={st.biomes} markers={places} focus={focus} />
             ) : st.rendered ? (
               <EmptyState icon={MapIcon} title={`Nothing in ${DIMS.find((d) => d.value === dim)?.label} yet`} description="Nobody has explored this dimension, or it changed after the last render." />
             ) : q.data?.running && here.length ? (
@@ -194,7 +195,7 @@ function BedrockMap({ s }: { s: ServerSummary }) {
                       title={info ? 'Show on the map' : undefined}
                       onClick={() => {
                         setDim(p.dimension);
-                        setFocus({ ...p });
+                        setFocus({ x: p.x, z: p.z });
                       }}
                     >
                       <p className="font-medium">{p.name}</p>
@@ -206,10 +207,29 @@ function BedrockMap({ s }: { s: ServerSummary }) {
             ) : (
               <p className="text-muted">Nobody online.</p>
             )}
+            {info && places.length > 0 && (
+              <>
+                <p className="pt-3 text-xs font-semibold tracking-wide text-muted uppercase">Places</p>
+                <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {places.map((m) => (
+                    <li key={`${m.kind}${m.x},${m.z}`}>
+                      <button className="flex items-start gap-2 text-left hover:text-accent" title="Show on the map" onClick={() => setFocus({ x: m.x, z: m.z })}>
+                        <span className="mt-1.5 size-2 shrink-0 rotate-45" style={{ background: MARKER_COLORS[m.kind] ?? '#e5e7eb' }} />
+                        <span>
+                          <span className={m.exact ? '' : 'italic'}>{m.label}</span>
+                          {!m.exact && <span className="text-xs text-muted"> (likely)</span>}
+                          <span className="block font-mono text-xs text-muted">{m.x}, {m.z}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         </div>
         <p className="mt-3 text-xs text-muted">
-          Players move live (every 5 seconds); the terrain is as of the last render. {st?.rendered?.unknownBlocks.length ? `${st.rendered.unknownBlocks.length} block types the map doesn't know (from add-ons or newer than Blockhost) are drawn grey.` : ''}
+          Players move live (every 5 seconds); the terrain is as of the last render. Villages and portals come from the world's records; other places marked “likely” are found from blocks that only generate in them, in explored chunks. {st?.rendered?.unknownBlocks.length ? `${st.rendered.unknownBlocks.length} block types the map doesn't know (from add-ons or newer than Blockhost) are drawn grey.` : ''}
         </p>
       </Card>
     </div>

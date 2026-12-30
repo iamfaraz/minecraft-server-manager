@@ -252,3 +252,45 @@ test('world lock: snapshots of one server run one at a time', async () => {
   assert.deepEqual(order.filter((o) => o !== 'o'), ['a+', 'a-', 'b+', 'b-']);
   assert.ok(order.indexOf('o') < order.indexOf('a-'));
 });
+
+test('places: villages and portals from records, structures from their blocks', () => {
+  const int = (name: string, v: number) => {
+    const b = Buffer.alloc(4);
+    b.writeInt32LE(v);
+    return Buffer.concat([Buffer.from([3]), nbtString(name), b]);
+  };
+  const village = Buffer.concat([Buffer.from([10]), nbtString(''), int('X0', -40), int('X1', 0), int('Z0', 100), int('Z1', 140), Buffer.from([0])]);
+  const portal = Buffer.concat([int('DimId', 1), int('TpX', 12), int('TpY', 70), int('TpZ', -8), Buffer.from([0])]);
+  const portals = Buffer.concat([
+    Buffer.from([10]), nbtString(''),
+    Buffer.from([10]), nbtString('data'),
+    Buffer.from([9]), nbtString('PortalRecords'), Buffer.from([10, 1, 0, 0, 0]), portal,
+    Buffer.from([0, 0]),
+  ]);
+  const dir = tmp();
+  const vk = Buffer.from('VILLAGE_Overworld_0a1b2c3d-0000-4000-8000-000000000001_INFO');
+  // a bastion: gilded blackstone in two neighbouring nether chunks
+  const gilded = subChunk(3, ['minecraft:air', 'minecraft:gilded_blackstone'], (x, y) => (y === 0 && x < 2 ? 1 : 0));
+  fs.writeFileSync(
+    path.join(dir, '000001.ldb'),
+    table(sortEntries([
+      [ikey(vk, 1), village],
+      [ikey(Buffer.from('portals'), 2), portals],
+      [ikey(chunkKey(4, 4, 1, TAG_SUBCHUNK, 3), 3), gilded],
+      [ikey(chunkKey(5, 4, 1, TAG_SUBCHUNK, 3), 4), gilded],
+    ])),
+  );
+  const out = tmp();
+  const m = runJob({ source: { kind: 'bedrock', dbDir: dir }, outDir: out, dims: [0, 1], previous: null });
+  const find = (kind: string) => m.markers.find((x) => x.kind === kind);
+  assert.deepEqual(find('village'), { dim: 0, kind: 'village', label: 'Village', x: -20, z: 120, exact: true });
+  assert.deepEqual(find('portal'), { dim: 1, kind: 'portal', label: 'Nether portal', x: 12, z: -8, exact: true });
+  const bastion = find('bastion');
+  assert.equal(bastion?.dim, 1);
+  assert.equal(bastion?.exact, false);
+  assert.ok(bastion!.x > 64 && bastion!.x < 96, `bastion at ${bastion!.x}`);
+  // a second run reuses the saved block counts for unchanged tiles and finds the same places
+  const again = runJob({ source: { kind: 'bedrock', dbDir: dir }, outDir: out, dims: [0, 1], previous: m });
+  assert.equal(again.changedTiles, 0);
+  assert.deepEqual(again.markers, m.markers);
+});
