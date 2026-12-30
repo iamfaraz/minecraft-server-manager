@@ -7,10 +7,13 @@ import path from 'node:path';
 import AdmZip from 'adm-zip';
 import { DownloadManager } from '../downloads.js';
 import { fixtureBytes, startFixture, type Fixture } from '../test/httpFixture.js';
-import { installPackFiles } from './install.js';
+import { allowPackOrigin, installPackFiles } from './install.js';
 
 let fx: Fixture;
-before(async () => (fx = await startFixture()));
+before(async () => {
+  fx = await startFixture();
+  allowPackOrigin(fx.url);
+});
 after(() => fx.close());
 
 const m = () => new DownloadManager({ stallMs: 500, connectMs: 500, backoffMs: [10, 10, 10] });

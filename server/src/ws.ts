@@ -7,6 +7,7 @@ import { canSeeServer } from './api/tokens.js';
 import { principalFor, type Principal } from './users.js';
 import { manager } from './servers/manager.js';
 import { playit } from './playit.js';
+import { isCrossSite } from './security.js';
 
 interface Client {
   ws: WebSocket;
@@ -55,7 +56,8 @@ export async function wsRoutes(app: FastifyInstance) {
   app.addHook('onClose', async () => clearInterval(sweep));
 
   app.get('/ws', { websocket: true }, (socket, req) => {
-    const p = principalFor(userFromCookieHeader(req.headers.cookie));
+    // a page on another site must not open this with the user's cookie
+    const p = isCrossSite(req.headers, req.host) ? null : principalFor(userFromCookieHeader(req.headers.cookie));
     if (!p) {
       socket.close(4401, 'unauthorized');
       return;

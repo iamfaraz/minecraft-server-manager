@@ -15,15 +15,23 @@ export interface FileEntry {
 const MAX_TEXT = 2 * 1024 * 1024;
 const TEXT_EXT = /\.(txt|properties|json|json5|yml|yaml|toml|cfg|conf|ini|log|md|sh|bat|lang|mcmeta|csv|xml|html|js|ts|snbt|nbt\.txt)$/i;
 
-async function realInside(inst: ServerInstance, rel: string): Promise<string> {
+export async function realInside(inst: ServerInstance, rel: string): Promise<string> {
   const p = safeJoin(inst.root, rel);
-  // Guard against symlinks pointing outside the root.
-  try {
-    const real = await fsp.realpath(p);
-    const rootReal = await fsp.realpath(inst.root);
-    if (real !== rootReal && !real.startsWith(rootReal + path.sep)) throw new HttpError(400, 'Path escapes server directory');
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  // Guard against symlinks pointing outside the root. For a path that doesn't exist yet, check the deepest folder
+  // that does: "linked-dir/new-file" must not land wherever linked-dir points.
+  const rootReal = await fsp.realpath(inst.root);
+  let probe = p;
+  for (;;) {
+    try {
+      const real = await fsp.realpath(probe);
+      if (real !== rootReal && !real.startsWith(rootReal + path.sep)) throw new HttpError(400, 'Path escapes server directory');
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      const up = path.dirname(probe);
+      if (up === probe) break;
+      probe = up;
+    }
   }
   return p;
 }
@@ -68,7 +76,7 @@ export async function writeFile(inst: ServerInstance, rel: string, content: stri
 }
 
 export async function writeFileBuffer(inst: ServerInstance, dirRel: string, name: string, data: Buffer): Promise<void> {
-  if (!name || /[/\\]/.test(name)) throw bad('Invalid file name');
+  if (!name || /[/\\\0]/.test(name) || name === '.' || name === '..') throw bad('Invalid file name');
   const dir = await realInside(inst, dirRel);
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(path.join(dir, name), data);

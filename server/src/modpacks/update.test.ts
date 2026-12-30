@@ -8,10 +8,13 @@ import AdmZip from 'adm-zip';
 import { DownloadManager } from '../downloads.js';
 import { fixtureBytes, startFixture, type Fixture } from '../test/httpFixture.js';
 import { applyPackUpdate, checkPackUpdate, detachPack, type UpdateDeps } from './update.js';
-import type { ModpackRecord } from './install.js';
+import { allowPackOrigin, type ModpackRecord } from './install.js';
 
 let fx: Fixture;
-before(async () => (fx = await startFixture()));
+before(async () => {
+  fx = await startFixture();
+  allowPackOrigin(fx.url);
+});
 after(() => fx.close());
 
 const sha = (a: string, b: Buffer | string) => crypto.createHash(a).update(b).digest('hex');

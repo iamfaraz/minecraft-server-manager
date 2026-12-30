@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, ShieldCheck } from 'lucide-react';
+import { Copy, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { copy } from '../lib/format';
@@ -137,6 +137,25 @@ export function Account() {
               <button className="btn-primary" onClick={beginSetup} disabled={tfaBusy}>{tfaBusy ? <Spinner /> : <ShieldCheck className="size-4" />} Set up two-factor authentication</button>
             </div>
           )}
+        </Card>
+        <Card title={<span className="flex items-center gap-2"><LogOut className="size-4 text-accent" /> Sessions</span>}>
+          <p className="text-sm text-muted">Signed in on a device you no longer use, or think someone else has your session? End every session of this account on every device, including this one. Changing your password or two-factor settings already does this for your other devices.</p>
+          <button
+            className="btn-secondary mt-4"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.post('/api/auth/logout-all');
+                window.location.reload();
+              } catch (err) {
+                toast.error((err as Error).message);
+                setBusy(false);
+              }
+            }}
+          >
+            <LogOut className="size-4" /> Log out everywhere
+          </button>
         </Card>
       </div>
       <AppearanceCard />

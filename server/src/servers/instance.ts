@@ -28,6 +28,9 @@ const BRIDGE_ECHO = /Script event blockhost:rpc has been sent/;
 const HOST_TAG = '[Blockhost] ';
 const STATS_RING = 180; // 15 min at 5s
 
+/** A console command on one line: a line break would start a second command (names, messages and reasons come from users). */
+export const oneLine = (command: string) => command.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/^\//, '').trim();
+
 export interface BlockedPlayer {
   name: string;
   id?: string;
@@ -141,7 +144,7 @@ export class ServerInstance extends EventEmitter {
   /** Send a command without echoing it into the console log (used for background status queries). */
   sendSilent(command: string): void {
     if (!this.proc?.stdin?.writable) throw new HttpError(409, 'Server is not running');
-    this.proc.stdin.write(command.replace(/^\//, '').trim() + '\n');
+    this.proc.stdin.write(oneLine(command) + '\n');
   }
 
   /** Hide console lines matching `re` for a short while, so status queries do not flood the log. */
@@ -225,7 +228,7 @@ export class ServerInstance extends EventEmitter {
 
   send(command: string): void {
     if (!this.proc || !this.proc.stdin || !this.proc.stdin.writable) throw new HttpError(409, 'Server is not running');
-    const cmd = command.replace(/^\//, '').trim();
+    const cmd = oneLine(command);
     if (!cmd) return;
     // A background query (game rules, inventory) may be hiding lines like "Gamerule x is currently set to";
     // the reply to a command typed by the user must still show.

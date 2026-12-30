@@ -23,11 +23,12 @@ import { startWorldMap } from './worldmap/service.js';
 import { pregen } from './servers/worldTools.js';
 import { users } from './users.js';
 import { audit } from './audit.js';
+import { trustProxySetting } from './security.js';
 import { bus } from './events.js';
 
 async function main() {
   await loadAppConfig();
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLimit: 10 * 1024 * 1024, trustProxy: true });
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLimit: 10 * 1024 * 1024, trustProxy: trustProxySetting() });
 
   await app.register(cookie);
   // preservePath keeps "folder/sub/file" names for folder uploads (world imports); other routes basename() what they need.

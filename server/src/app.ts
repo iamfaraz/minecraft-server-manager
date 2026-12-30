@@ -22,6 +22,7 @@ import { notifier } from './notify.js';
 import { serverRoutes } from './routes/servers.js';
 import { tokenRoutes } from './routes/tokens.js';
 import { V1_PREFIX, v1Routes } from './routes/v1.js';
+import { registerSecurity } from './security.js';
 import { HttpError } from './util.js';
 import { wsRoutes } from './ws.js';
 
@@ -38,6 +39,7 @@ export async function registerApi(app: FastifyInstance): Promise<void> {
     reply.code(500).send({ error: err.message || 'Internal error' });
   });
 
+  registerSecurity(app);
   registerTokenActivity(app);
   registerAudit(app);
   app.addHook('onClose', async () => audit.close());
