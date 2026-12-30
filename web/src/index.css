@@ -85,10 +85,10 @@
   --color-panel: #ffffff;
   --color-panel-2: #eef2f6;
   --color-line: rgba(15, 23, 42, 0.10);
-  --color-accent: #059669;
-  --color-accent-dim: #047857;
+  --color-accent: #047857;
+  --color-accent-dim: #064e3b;
   --color-accent-ink: #ffffff;
-  --color-accent-hover: #047857;
+  --color-accent-hover: #065f46;
   --color-ink: #0f172a;
   --color-muted: #5b6675;
   --glow-1: rgba(16, 185, 129, 0.10);

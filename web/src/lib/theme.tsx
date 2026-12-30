@@ -7,7 +7,7 @@ export type ThemeChoice = ThemeId | 'system';
 export const THEMES: { id: ThemeChoice; label: string; description: string; swatch: [string, string, string] }[] = [
   { id: 'system', label: 'System', description: 'Light or dark, following your device', swatch: ['#f5f7fa', '#0a0d12', '#34d399'] },
   { id: 'dark', label: 'Dark', description: 'The original: near-black with green', swatch: ['#0a0d12', '#141a23', '#34d399'] },
-  { id: 'light', label: 'Light', description: 'Bright surfaces for daytime', swatch: ['#f5f7fa', '#ffffff', '#059669'] },
+  { id: 'light', label: 'Light', description: 'Bright surfaces for daytime', swatch: ['#f5f7fa', '#ffffff', '#047857'] },
   { id: 'ocean', label: 'Ocean', description: 'Deep blue with sky accents', swatch: ['#07111f', '#0f2034', '#38bdf8'] },
   { id: 'amethyst', label: 'Amethyst', description: 'Dark violet with purple accents', swatch: ['#0f0a1a', '#1d1430', '#c084fc'] },
   { id: 'nether', label: 'Nether', description: 'Dark red with lava orange', swatch: ['#140a08', '#24120d', '#fb923c'] },
