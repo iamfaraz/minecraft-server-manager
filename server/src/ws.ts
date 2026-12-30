@@ -2,6 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { bus, type BusEvent } from './events.js';
 import { userFromCookieHeader } from './auth.js';
+import { mayReceive } from './api/events.js';
+import { canSeeServer } from './api/tokens.js';
+import { principalFor, type Principal } from './users.js';
 import { manager } from './servers/manager.js';
 import { playit } from './playit.js';
 
@@ -9,6 +12,8 @@ interface Client {
   ws: WebSocket;
   subs: Set<string>;
   alive: boolean;
+  /** Limits for users other than the owner (undefined = the owner, who gets everything). */
+  limits?: Pick<Principal, 'scopes' | 'servers'>;
 }
 
 /** Protocol pings find browsers that vanished without closing (sleep, network change), so they stop piling up. */
@@ -20,7 +25,7 @@ export async function wsRoutes(app: FastifyInstance) {
   bus.on('event', (ev: BusEvent) => {
     let payload: string | null = null;
     for (const c of clients) {
-      if (ev.type === 'server.log' && !c.subs.has(ev.id)) continue;
+      if (c.limits ? !mayReceive(c.limits, ev, c.subs) : ev.type === 'server.log' && !c.subs.has(ev.id)) continue;
       if (c.ws.readyState !== c.ws.OPEN) continue;
       payload ??= JSON.stringify(ev);
       try {
@@ -50,15 +55,17 @@ export async function wsRoutes(app: FastifyInstance) {
   app.addHook('onClose', async () => clearInterval(sweep));
 
   app.get('/ws', { websocket: true }, (socket, req) => {
-    const user = userFromCookieHeader(req.headers.cookie);
-    if (!user) {
+    const p = principalFor(userFromCookieHeader(req.headers.cookie));
+    if (!p) {
       socket.close(4401, 'unauthorized');
       return;
     }
-    const client: Client = { ws: socket, subs: new Set(), alive: true };
+    const limits = p.owner ? undefined : { scopes: p.scopes, servers: p.servers };
+    const client: Client = { ws: socket, subs: new Set(), alive: true, limits };
+    const may = (scope: string, serverId?: string) => !limits || (limits.scopes.includes(scope) && canSeeServer(limits, serverId));
     socket.on('pong', () => (client.alive = true));
     clients.add(client);
-    socket.send(JSON.stringify({ type: 'hello', servers: manager.list(), playit: playit.status() }));
+    socket.send(JSON.stringify({ type: 'hello', servers: manager.list().filter((s) => canSeeServer(limits, s.id)), playit: !limits || (limits.scopes.includes('network:read') && !limits.servers) ? playit.status() : null }));
     socket.on('message', (raw) => {
       client.alive = true;
       try {
@@ -66,7 +73,7 @@ export async function wsRoutes(app: FastifyInstance) {
         if (msg.type === 'subscribe' && typeof msg.id === 'string') {
           client.subs.add(msg.id);
           const inst = manager.instances.get(msg.id);
-          if (inst) socket.send(JSON.stringify({ type: 'server.backlog', id: msg.id, lines: inst.logs.slice(-500) }));
+          if (inst && may('console:read', msg.id)) socket.send(JSON.stringify({ type: 'server.backlog', id: msg.id, lines: inst.logs.slice(-500) }));
         } else if (msg.type === 'unsubscribe' && typeof msg.id === 'string') {
           client.subs.delete(msg.id);
         } else if (msg.type === 'ping') {

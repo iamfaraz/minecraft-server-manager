@@ -9,6 +9,7 @@ import { bad, PropertiesFile } from '../util.js';
 import type { CreateServerInput, ServerRecord, ServerType } from '../servers/types.js';
 import { playit } from '../playit.js';
 import { broadcaster } from '../broadcaster.js';
+import { updateProperties } from '../servers/properties.js';
 import { createGuard, serverPorts, tunnelsOfServer, tunnelView } from '../playitServer.js';
 
 const othersThan = (id: string) => [...manager.instances.values()].filter((i) => i.id !== id).map((i) => i.rec);
@@ -102,17 +103,8 @@ export async function serverRoutes(app: FastifyInstance) {
   });
 
   app.put<{ Params: { id: string }; Body: { properties: Record<string, string> } }>('/api/servers/:id/properties', async (req) => {
-    const inst = manager.get(req.params.id);
-    const pf = await PropertiesFile.load(path.join(inst.root, 'server.properties'));
-    const locked = new Set(['server-port', 'server-portv6', 'level-name', 'transport']);
-    for (const [k, v] of Object.entries(req.body?.properties || {})) {
-      if (!/^[a-zA-Z0-9_.-]+$/.test(k) || locked.has(k)) continue;
-      if (/[\r\n]/.test(String(v))) continue;
-      pf.set(k, String(v));
-    }
-    await pf.save();
-    if (inst.isActive) inst.pushLog('[Blockhost] server.properties updated; restart to apply.');
-    return { properties: pf.entries() };
+    const r = await updateProperties(manager.get(req.params.id), req.body?.properties || {});
+    return { properties: r.properties };
   });
 
   app.post<{ Params: { id: string }; Body: { version: string; type?: ServerType; javaMajor?: number | 'auto'; backupFirst?: boolean } }>(

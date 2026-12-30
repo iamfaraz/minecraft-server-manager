@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe2, Save, Trash2 } from 'lucide-react';
+import { Globe2, Save, ShieldAlert, Trash2, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -11,12 +11,16 @@ import { useToast } from '../../components/Toast';
 import { useGeyserSupport } from '../../hooks/useGeyserSupport';
 import { ConsoleBroadcast } from './ConsoleBroadcast';
 import { PlayitCard } from './PlayitCard';
+import { CopyServerCard } from '../../components/CopyServerCard';
+import { useCan } from '../../lib/me';
+import { settingHints } from '../../lib/settingsHints';
 
 const JAVA_COMMON = ['motd', 'max-players', 'gamemode', 'difficulty', 'pvp', 'online-mode', 'white-list', 'enforce-whitelist', 'view-distance', 'simulation-distance', 'spawn-protection', 'allow-flight', 'allow-nether', 'hardcore', 'level-seed', 'level-type', 'enable-command-block', 'max-world-size', 'player-idle-timeout', 'force-gamemode', 'resource-pack'];
 const BEDROCK_COMMON = ['server-name', 'gamemode', 'force-gamemode', 'difficulty', 'allow-cheats', 'max-players', 'online-mode', 'allow-list', 'server-udp-ports', 'enable-lan-visibility', 'view-distance', 'tick-distance', 'player-idle-timeout', 'max-threads', 'level-seed', 'default-player-permission-level', 'texturepack-required', 'content-log-file-enabled', 'server-authoritative-movement', 'emit-server-telemetry'];
 
 export function Settings({ s }: { s: ServerSummary }) {
   const qc = useQueryClient();
+  const can = useCan();
   const toast = useToast();
   const nav = useNavigate();
   const java = s.edition === 'java';
@@ -38,6 +42,8 @@ export function Settings({ s }: { s: ServerSummary }) {
     major: s.java?.major ?? 'auto',
     schedule: s.backup.schedule,
     keep: s.backup.keep,
+    keepDaily: s.backup.keepDaily ?? 0,
+    keepWeekly: s.backup.keepWeekly ?? 0,
     scope: s.backup.scope,
   });
   useEffect(() => {
@@ -56,7 +62,7 @@ export function Settings({ s }: { s: ServerSummary }) {
         transport: java ? undefined : form.transport,
         advertiseIp: java ? undefined : form.advertiseIp,
         java: java ? { xmxMb: form.xmxMb, xmsMb: form.xmsMb, preset: form.preset, extraArgs: form.extraArgs, major: form.major } : undefined,
-        backup: { schedule: form.schedule, keep: Number(form.keep), scope: form.scope },
+        backup: { schedule: form.schedule, keep: Number(form.keep), scope: form.scope, keepDaily: Number(form.keepDaily), keepWeekly: Number(form.keepWeekly) },
       }),
     onSuccess: () => {
       toast.success(s.state === 'running' ? 'Saved — restart to apply runtime changes' : 'Settings saved');
@@ -71,6 +77,8 @@ export function Settings({ s }: { s: ServerSummary }) {
   const [filter, setFilter] = useState('');
   const merged = useMemo(() => ({ ...(props.data?.properties || {}), ...edited }), [props.data, edited]);
   const common = java ? JAVA_COMMON : BEDROCK_COMMON;
+  const hints = useMemo(() => settingHints(s.edition, merged), [s.edition, merged]);
+  const perfFixes = Object.entries(hints).filter(([, h]) => h.kind === 'performance' && h.recommended !== undefined);
   const keys = useMemo(() => {
     const all = Object.keys(merged).filter((k) => !['server-port', 'server-portv6', 'level-name', 'transport'].includes(k));
     const sorted = [...all.filter((k) => common.includes(k)).sort((a, b) => common.indexOf(a) - common.indexOf(b)), ...all.filter((k) => !common.includes(k)).sort()];
@@ -233,7 +241,15 @@ export function Settings({ s }: { s: ServerSummary }) {
               </select>
             </Field>
           </div>
-          <p className="mt-2 text-xs text-muted">Scheduled backups only run while the server is online and use the safe hot-backup pipeline.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Also keep one per day for" hint="Days. 0 = off.">
+              <input className="input" type="number" min={0} max={100} value={form.keepDaily} onChange={(e) => setForm({ ...form, keepDaily: Number(e.target.value) })} />
+            </Field>
+            <Field label="Also keep one per week for" hint="Weeks. 0 = off.">
+              <input className="input" type="number" min={0} max={100} value={form.keepWeekly} onChange={(e) => setForm({ ...form, keepWeekly: Number(e.target.value) })} />
+            </Field>
+          </div>
+          <p className="mt-2 text-xs text-muted">Scheduled backups only run while the server is online and use the safe hot-backup pipeline. "Keep" is the newest scheduled backups; the daily and weekly counts keep older ones too, so you can go back further without keeping every backup. Backups you take by hand are never deleted automatically.</p>
         </Card>
 
         <div className="flex justify-end">
@@ -256,6 +272,17 @@ export function Settings({ s }: { s: ServerSummary }) {
             </div>
           }
         >
+          {perfFixes.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 bg-amber-500/5 px-5 py-3 text-sm">
+              <p className="text-amber-100">
+                <Zap className="mr-1.5 inline size-4 text-amber-300" />
+                {perfFixes.length === 1 ? '1 setting is' : `${perfFixes.length} settings are`} likely to cost performance: {perfFixes.map(([k]) => k).join(', ')}.
+              </p>
+              <button className="btn-secondary btn-sm" onClick={() => setEdited({ ...edited, ...Object.fromEntries(perfFixes.map(([k, h]) => [k, h.recommended!])) })}>
+                Use recommended values
+              </button>
+            </div>
+          )}
           {props.isLoading ? (
             <div className="flex justify-center py-10">
               <Spinner />
@@ -278,6 +305,17 @@ export function Settings({ s }: { s: ServerSummary }) {
                           </select>
                         ) : (
                           <input className="input py-1 font-mono text-xs" value={merged[k]} onChange={(e) => setEdited({ ...edited, [k]: e.target.value })} />
+                        )}
+                        {hints[k] && (
+                          <p className={`mt-1 text-xs ${hints[k].kind === 'security' ? 'text-rose-300' : 'text-amber-200/90'}`}>
+                            {hints[k].kind === 'security' ? <ShieldAlert className="mr-1 inline size-3.5" /> : <Zap className="mr-1 inline size-3.5" />}
+                            {hints[k].message}
+                            {hints[k].recommended !== undefined && (
+                              <button className="ml-1.5 underline underline-offset-2 hover:text-ink" onClick={() => setEdited({ ...edited, [k]: hints[k].recommended! })}>
+                                Use {hints[k].recommended}
+                              </button>
+                            )}
+                          </p>
                         )}
                       </td>
                     </tr>
@@ -304,6 +342,8 @@ export function Settings({ s }: { s: ServerSummary }) {
             </div>
           )}
         </Card>
+
+        {can('servers:create') && <CopyServerCard s={s} />}
 
         <Card title="Danger zone" className="border-rose-500/20">
           <div className="flex flex-wrap items-center justify-between gap-3">

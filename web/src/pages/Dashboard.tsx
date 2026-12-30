@@ -60,6 +60,7 @@ function ServerCard({ s }: { s: ServerSummary }) {
           </p>
         </div>
         <StatusPill state={s.state} />
+        {s.sleeping && s.state === 'stopped' && <span className="chip border-violet-400/30 bg-violet-400/10 text-violet-200" title="Stopped because nobody was online">sleeping</span>}
       </div>
       {s.state === 'installing' && s.install ? (
         <div>

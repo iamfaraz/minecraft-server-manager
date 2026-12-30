@@ -268,6 +268,15 @@ const MCP_TOOLS: [string, string][] = [
   ['list_addons', 'mods, plugins, behaviour and resource packs'],
   ['get_system', 'host CPU, memory and disk'],
 ];
+/** Tools that change things, listed only when the token has the permission shown. */
+const MCP_WRITE_TOOLS: [string, string, string][] = [
+  ['start_server / stop_server / restart_server', 'start, stop or restart, waiting until it is running', 'servers:power'],
+  ['run_command', 'run a console command and return its output', 'console:write'],
+  ['update_server_properties', 'change server.properties, showing old and new values', 'servers:settings'],
+  ['create_backup', 'take a backup now', 'backups:create'],
+  ['manage_player', 'allowlist, op, kick, ban, pardon', 'players:manage'],
+  ['install_bedrock_bridge', 'install or update the Bridge on Bedrock', 'content:write'],
+];
 
 function RevealModal({ token, info, onClose }: { token: string; info: ApiTokenView; onClose: () => void }) {
   const origin = window.location.origin;
@@ -291,7 +300,7 @@ function RevealModal({ token, info, onClose }: { token: string; info: ApiTokenVi
           </div>
         </div>
         <div>
-          <p className="mb-1 text-xs text-muted">Or connect an AI assistant over MCP (Claude Code shown; the tools only read):</p>
+          <p className="mb-1 text-xs text-muted">Or connect an AI assistant over MCP (Claude Code shown; it can use the tools this token's permissions allow):</p>
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-black/30 px-3 py-2 font-mono text-[11px]">{mcp}</code>
             <CopyButton text={mcp} />
@@ -486,8 +495,8 @@ function ReferenceTab() {
       <Card title="AI assistants (MCP)">
         <div className="space-y-2 text-sm text-ink/85">
           <p>
-            <code>{origin}/api/mcp</code> is a Model Context Protocol server (Streamable HTTP), so an AI assistant such as Claude can monitor your servers and suggest what to optimize. Its tools only read; each
-            needs the permission shown in the token dialog, so the <strong>AI assistant (MCP)</strong> preset is enough. It accepts tokens only, not the browser login. It also offers a <code>diagnose_lag</code> prompt.
+            <code>{origin}/api/mcp</code> is a Model Context Protocol server (Streamable HTTP), so an AI assistant such as Claude can monitor your servers and suggest what to optimize. Each tool needs the permission
+            shown in the token dialog: the <strong>AI assistant (MCP)</strong> preset only reads, and <strong>AI assistant that can act (MCP)</strong> also lets it apply changes, which your MCP client asks you to approve one by one. It accepts tokens only, not the browser login. It also offers a <code>diagnose_lag</code> prompt.
           </p>
           <ul className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
             {MCP_TOOLS.map(([name, what]) => (
@@ -496,8 +505,16 @@ function ReferenceTab() {
               </li>
             ))}
           </ul>
+          <p className="pt-1 text-xs font-medium">Tools that make changes (listed only with the permission):</p>
+          <ul className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+            {MCP_WRITE_TOOLS.map(([name, what, scope]) => (
+              <li key={name}>
+                <code>{name}</code> <span className="text-muted">{what}</span> <span className="chip border-line text-[10px] text-muted">{scope}</span>
+              </li>
+            ))}
+          </ul>
           <p className="text-xs text-muted">
-            Bedrock has no TPS command: the tick rate and entity counts come from the Blockhost Bridge (1.1 or newer), installed from a Bedrock server's Players tab (open a player's Inventory).
+            Bedrock has no TPS command: the tick rate and entity counts come from the Blockhost Bridge (1.1 or newer). Install or update it from a Bedrock server's Overview page.
           </p>
           <div className="flex items-start gap-2">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-black/30 px-3 py-2 font-mono text-[11px] text-muted">{mcpCommand(origin, '<token>')}</code>

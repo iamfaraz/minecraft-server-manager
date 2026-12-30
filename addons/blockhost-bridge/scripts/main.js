@@ -7,6 +7,7 @@
 //   BHEVT 0 1/1 {"event":"spawn","player":"Steve"}            when a player has fully joined
 //   BHEVT 0 1/2 {"event":"snapshot","inventory":{...}}        a player's inventory as they leave, and every few minutes
 //   BHEVT 0 1/1 {"event":"lag","ms":2300,...}                 when one tick took over a second (the server stalled)
+// `{"op":"players"}` (bridge 1.2) answers with every player's position for the live map.
 // It also times every tick, so `{"op":"perf"}` (no player needed) answers with the real tick rate and entity counts:
 // Bedrock has no tps command, and scripts run on the same main thread as the game, so a slow tick shows up here.
 // The manager needs `content-log-console-output-enabled=true` to see any of this; it sets that when installing.
@@ -192,6 +193,13 @@ function entityReport(radius) {
 }
 
 const GLOBAL_OPS = {
+  // Where everyone is, for the live map (bridge 1.2+).
+  players: () => ({
+    players: world.getAllPlayers().map((p) => {
+      const l = p.location;
+      return { name: p.name, dimension: p.dimension.id.replace('minecraft:', ''), x: Math.round(l.x), y: Math.round(l.y), z: Math.round(l.z), yaw: Math.round(p.getRotation().y) };
+    }),
+  }),
   perf: (r) => ({
     tick: { last1s: tickWindow(20), last10s: tickWindow(200), last60s: tickWindow(GAPS), currentTick: system.currentTick },
     entities: r.entities === false ? null : entityReport(Math.max(8, Math.min(Number(r.radius) || 64, 128))),
@@ -233,4 +241,4 @@ world.afterEvents.playerSpawn.subscribe((event) => {
   if (event.initialSpawn) send('BHEVT', '0', { event: 'spawn', player: event.player.name });
 });
 system.runInterval(() => world.getAllPlayers().forEach(snapshot), 6000);
-system.run(() => send('BHEVT', '0', { event: 'ready', version: 2 }));
+system.run(() => send('BHEVT', '0', { event: 'ready', version: 3 }));

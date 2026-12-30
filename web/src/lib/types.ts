@@ -78,6 +78,8 @@ export interface ServerSummary {
   broadcast?: { enabled: boolean };
   levelName: string;
   java?: JavaSettings;
+  /** Stopped by auto-stop; a Java server then starts when someone joins. */
+  sleeping?: boolean;
   autoStart: boolean;
   restartOnCrash: boolean;
   geyser: boolean;
@@ -85,7 +87,7 @@ export interface ServerSummary {
   modpack?: ModpackRecord;
   /** Gave up its ports while stopped; it gets ports again at the next start. */
   portsReleased?: boolean;
-  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope };
+  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope; keepDaily?: number; keepWeekly?: number };
   installed: boolean;
   createdAt: string;
   updatedAt: string;
@@ -134,7 +136,13 @@ export interface BackupMeta {
   hot: boolean;
   consistent: boolean;
   note?: string;
+  offsite?: { uploadedAt?: string; error?: string; remote?: string };
 }
+
+export interface ArchiveEntry { path: string; size: number; dir: boolean }
+export interface RemoteBackup { id: string; bytes: number; modTime: string; local: boolean }
+export interface OffsiteSettings { enabled: boolean; remote: string; uploadAuto: boolean; uploadManual: boolean; keepRemote: number }
+export interface OffsiteStatus { settings: OffsiteSettings; available: boolean; version: string | null; configured: boolean; remotes: string[]; uploading: number }
 
 export interface PlayitTunnel {
   id: string;
@@ -186,7 +194,41 @@ export type WsEvent =
   | { type: 'broadcast'; id: string; status: any }
   | { type: 'addon.progress'; id: string; key: string; pct: number | null; message: string; done?: boolean; error?: string; newFileName?: string }
   | { type: 'download.changed'; job?: DownloadJob; task?: DownloadTask }
+  | { type: 'alert'; alert: Alert }
   | { type: 'pong' };
+
+/* ---- notifications ---- */
+export interface Alert {
+  id: string;
+  kind: string;
+  level: 'info' | 'warning' | 'error';
+  title: string;
+  message: string;
+  serverId?: string;
+  serverName?: string;
+  fields?: Record<string, string>;
+  at: string;
+}
+export type ChannelKind = 'discord' | 'webhook' | 'ntfy' | 'webpush';
+export interface NotifyChannel {
+  id: string;
+  name: string;
+  kind: ChannelKind;
+  url: string;
+  enabled: boolean;
+  events: string[];
+  servers?: string[];
+  createdAt: string;
+  lastError?: { at: string; message: string };
+  lastSentAt?: string;
+}
+export interface AlertKindInfo {
+  kind: string;
+  group: string;
+  label: string;
+  description: string;
+  default: boolean;
+}
 
 /* ---- downloads ---- */
 export type DownloadState = 'queued' | 'active' | 'verifying' | 'done' | 'failed' | 'cancelled';
@@ -410,4 +452,92 @@ export interface ApiEndpoint {
   body?: Record<string, unknown>;
   query?: Record<string, string>;
   websocket?: boolean;
+}
+
+export type RoleId = 'admin' | 'moderator' | 'starter' | 'viewer' | 'custom';
+export interface RoleInfo { id: RoleId; label: string; description: string; scopes: string[] }
+export interface ScopeDef { id: string; group: string; label: string; description: string; risk: 'harmless' | 'sensitive' | 'changes' | 'destructive'; global?: boolean }
+export interface UserAccount {
+  id: string;
+  username: string;
+  role: RoleId;
+  scopes?: string[];
+  servers?: string[];
+  disabled?: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+  twoFactor: boolean;
+  effectiveScopes: string[];
+}
+export interface AuditEntry {
+  at: string;
+  actor: string;
+  via: 'session' | 'token' | 'mcp' | 'system';
+  action: string;
+  method?: string;
+  route?: string;
+  path?: string;
+  status?: number;
+  serverId?: string;
+  serverName?: string;
+  ip?: string;
+  detail?: string;
+}
+
+export type TaskAction = 'restart' | 'stop' | 'start' | 'backup' | 'command' | 'announce';
+export type TaskWhen = { kind: 'daily'; time: string; days?: number[] } | { kind: 'interval'; minutes: number };
+export interface ScheduledTask {
+  id?: string;
+  name: string;
+  enabled: boolean;
+  action: TaskAction;
+  when: TaskWhen;
+  command?: string;
+  message?: string;
+  warnMinutes?: number;
+  onlyWhenEmpty?: boolean;
+  lastRunAt?: string;
+  lastResult?: 'ok' | 'skipped' | 'failed';
+  lastMessage?: string;
+  nextRunAt?: number | null;
+  running?: boolean;
+}
+export interface AutoStopSettings { enabled: boolean; minutes: number; wakeOnJoin?: boolean }
+export interface ScheduleView {
+  tasks: ScheduledTask[];
+  autoStop: AutoStopSettings;
+  sleeping: boolean;
+  waking: boolean;
+  emptyForMs: number | null;
+  canWakeOnJoin: boolean;
+  timezone: string;
+}
+
+export interface TemplateMeta {
+  id: string;
+  name: string;
+  description?: string;
+  edition: Edition;
+  type: ServerType;
+  version: string;
+  withWorld: boolean;
+  createdAt: string;
+  bytes: number;
+}
+
+export interface ChunkyProgress {
+  world: string;
+  percent: number;
+  chunks: number;
+  eta: string | null;
+  rate: number | null;
+  done: boolean;
+  at: string;
+}
+
+export interface PregenStatus {
+  supported: boolean;
+  installed: boolean;
+  progress: ChunkyProgress | null;
+  running?: boolean;
 }

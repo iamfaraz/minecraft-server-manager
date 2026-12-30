@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BridgeNotice } from './BridgeNotice';
 import { ArrowUpCircle, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../lib/api';
@@ -61,6 +62,9 @@ export function UpdatesCard({ s }: { s: ServerSummary }) {
         </button>
       }
     >
+      <div className="mb-3 empty:hidden">
+        <BridgeNotice s={s} />
+      </div>
       {q.error ? (
         <p className="text-sm text-rose-300">{(q.error as Error).message}</p>
       ) : !r ? (

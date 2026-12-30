@@ -197,11 +197,11 @@ It works for players who are online and for players who are not, on both edition
 - Bedrock players who have not joined since the helper was installed have nothing on record yet; you can still queue changes for them.
 - Item pictures are downloaded on first use from Mojang's public resource pack samples on GitHub and cached under `data/cache/icons`. Skins come from Mojang, or from GeyserMC's skin service for Bedrock accounts, which means the player's account id is sent to that service to look the skin up. Without internet the editor still works and shows initials instead.
 
-## AI monitoring (MCP)
+## AI monitoring and control (MCP)
 
-Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can watch your servers and work out what to optimize. The endpoint is `/api/mcp` (Streamable HTTP). It takes an access token, never the browser login, and every tool only reads.
+Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can watch your servers, work out what to optimize and, if you allow it, apply the fix. The endpoint is `/api/mcp` (Streamable HTTP). It takes an access token, never the browser login. Each tool needs a token permission, checked per server like the HTTP API; tools that change things are listed only when the token has their permission, and MCP clients ask you before each one.
 
-1. Under **API access**, create a token with the **AI assistant (MCP)** preset (see servers, players, console, mods, files and system; nothing that changes anything).
+1. Under **API access**, create a token with the **AI assistant (MCP)** preset (read only: servers, players, console, mods, files and system), or **AI assistant that can act (MCP)** to also let it start and stop servers, run commands, change `server.properties`, take backups and manage players.
 2. Connect, for example in Claude Code:
 
    ```sh
@@ -223,7 +223,32 @@ Blockhost is also a [Model Context Protocol](https://modelcontextprotocol.io) se
 | `list_addons` | Mods and plugins, or Bedrock behaviour and resource packs |
 | `get_system` | Host CPU, load, memory, container limits and disk |
 
+| Tool that changes things | What it does | Permission |
+| --- | --- | --- |
+| `start_server`, `stop_server`, `restart_server` | Start, stop or restart, waiting until the server is running | Start and stop |
+| `run_command` | Run a console command and return the next 2 seconds of output | Run console commands |
+| `update_server_properties` | Change `server.properties` (ports and level name refused), returning old and new values | Change settings |
+| `create_backup` | Take a world or full backup now | Take backups |
+| `manage_player` | Allowlist, op, deop, kick, ban or pardon a player | Manage players |
+| `install_bedrock_bridge` | Install or update the Blockhost Bridge on a Bedrock server | Change mods and modpacks |
+
 **Tick rate.** On Java the server is asked directly (`tps`/`mspt` on Paper and Purpur, `tick query` on vanilla, Fabric and Quilt 1.20.3+, `forge tps`/`neoforge tps`), with the replies kept out of the console, and every *Can't keep up!* warning is counted. Bedrock has no such command, so the **Blockhost Bridge** (1.1 or newer, see above) times every tick from inside the game. It reports any tick over a second as a lag spike, and it can count entities on request. If a server still runs Bridge 1.0, the inventory dialog offers **Update the helper**, which takes effect at the next restart. Per-thread CPU needs a Linux host.
+
+## Sharing with friends: status page, Discord chat and live map
+
+- **Public status page** (server → Share): a link anyone can open without logging in, showing whether the server is up (or sleeping), who is online, an optional message, and how to join from Java, Bedrock and consoles. The link holds a random token; making a new link retires the old one. Player names can be hidden.
+- **Discord chat bridge** (server → Share; the bot is set once under Notifications): messages in a Discord channel show up in game, and on Java the game chat is posted to the channel. Joins, leaves, starts and stops are posted for both editions (Bedrock does not print chat to its console, so Bedrock chat itself is not relayed to Discord). The bot needs the *Message Content* intent and permission to post in the channel.
+- **Live map** (server → Map): on Java, *Install BlueMap* adds the BlueMap plugin or mod, accepts its resource download, and keeps its web server on localhost; Blockhost shows the 3D map in the page behind the same login. On Bedrock, the map shows where each player is, live, from the Blockhost Bridge (1.2 or later; update it from the Overview page).
+
+## Copies, templates and world tools
+
+- **Clone** (server → Settings → Copy this server): makes a new server with the same type, version, settings, plugins, mods and add-ons, optionally with the world. The copy gets new ports, starts stopped, and leaves out the share link, chat bridge and schedule history. Copying the world while the server runs can miss the last few seconds of changes.
+- **Templates**: *Save as template* stores the same copy under `data/templates`; it then shows up at the top of **New server** to create servers from.
+- **World tools** (server → Performance, needs *Send console commands*): *Clear dropped items* removes items on the ground in loaded chunks. On Bedrock you can list, add (box or circle, at most 100 chunks) and remove ticking areas. On Paper, Purpur, Fabric, Quilt, Forge and NeoForge, *Pre-generate the world* installs [Chunky](https://modrinth.com/plugin/chunky) and runs it for a dimension, centre and radius, with progress, pause, continue and cancel. Editing Bedrock world settings and experiments in `level.dat` is not supported yet.
+
+## Install as an app and push notifications
+
+Blockhost can be installed from the browser (Chrome/Edge: *Install app*; Android: menu → *Install app*; iPhone: Share → *Add to Home Screen*). Under **Notifications → Push notifications on this device**, *Turn on for this browser* adds a channel that sends alerts as system notifications, even with Blockhost closed; tapping one opens the server. Browsers only allow push over HTTPS (or on `localhost`), so put Blockhost behind a reverse proxy with a certificate or reach it through a tunnel such as Tailscale. The keys that sign push messages are made on first use and kept in `data/vapid.json`. A device that unsubscribes is turned off automatically.
 
 ## Remote play (playit.gg)
 
@@ -260,6 +285,12 @@ The **Storage** page shows what the data folder holds and lets you clear the par
 - **Downloaded server files:** jars, Bedrock archives and Java downloads kept so reinstalls are fast. Clear one or all; they are fetched again when needed. The item pictures used by the inventory editor are listed here too.
 - **Runtimes:** downloaded Java versions and the console broadcaster. One that a running server may be using cannot be removed.
 - **World imports:** uploaded worlds waiting to be imported. Servers already created from an import keep their own copy.
+
+## Backups: retention, single files and off-site copies
+
+- **Retention** (server Settings → Backups): *Keep* is the newest scheduled backups. *Also keep one per day / per week* keeps the newest backup of each of the last N days and weeks as well, so you can go back a month without keeping every hourly backup. Backups taken by hand are never deleted automatically.
+- **Single files:** the folder button on a backup opens its contents. Tick files or folders (a player's data file, a config, one dimension) and restore just those. World files can only be restored while the server is stopped.
+- **Off-site copies** (Storage → Off-site backups, owner only): paste an `rclone.conf` made with `rclone config` on any computer (Backblaze B2, S3, Google Drive, Dropbox, SFTP, ...), choose a destination like `b2:my-bucket/blockhost`, and new backups are uploaded to `<destination>/<server id>/`. Blockhost keeps the newest N copies there. Each backup shows whether its off-site copy worked, a failed upload raises a notification, and the Backups tab lists the off-site copies with a button to download one back for restoring. The config holds your storage keys: it is stored in `data/rclone/rclone.conf` (mode 600) and never sent back to the browser.
 
 ## Docker image
 
@@ -298,10 +329,35 @@ web/      React + Vite + Tailwind UI
 data/     (created at runtime) servers/<id>/{server.json,root/,backups/}, runtimes/, cache/, playit/, config.json
 ```
 
+## Scheduled tasks and stop when empty
+
+Each server has a **Schedule** tab:
+
+- **Scheduled tasks** run at a time of day (optionally on some weekdays) or repeat every N minutes or hours: restart, stop, start, backup, console commands, or a chat announcement. Restarts and stops can warn players in chat first (at the start, then 10, 5 and 1 minute and 10 seconds before) and can be set to run only when nobody is online. Each run is written to the console, the audit log and notifications (`Scheduled task done` / `failed`). **Run now** tries one immediately.
+- **Stop when empty** stops a server after nobody has been online for a set number of minutes. On Java servers it can **start again when someone joins**: while stopped, Blockhost answers on the server's port, the multiplayer list shows it as sleeping, and trying to join starts it (the player rejoins about a minute later). Bedrock servers can't be woken this way; use a scheduled start or the web app.
+
+Times use the container's timezone (`TZ` in docker-compose.yml). Making a task needs the permission for what it does (for example console commands need *Run console commands*).
+
+## Users, roles and the audit log
+
+The account created at first start is the **owner** and can always do everything. Under **Users** the owner can add logins for friends:
+
+| Role | Can |
+| --- | --- |
+| Admin | Everything except managing users, tokens and notifications |
+| Moderator | Start and stop, console, players, backups; no settings, files, versions or deleting |
+| Starter | See servers and who is online, and start, stop or restart them |
+| Viewer | See servers, players, performance and the console; change nothing |
+| Custom | Pick permissions one by one (the same list as API tokens) |
+
+A user can be limited to some servers; they then can't see the others and lose manager-wide permissions (creating servers, network, system). Disabling or removing a user signs them out at once. Pages and buttons a user may not use are hidden, and the server refuses them anyway.
+
+The **Audit log** (owner only) records every change made through the web app, API tokens and MCP write tools, and every sign-in, with who, what, which server and whether it worked. Console commands, player actions and the names of changed settings are kept; passwords and file contents never are. It is stored in `data/audit.jsonl`.
+
 ## Security notes
 
-- Single admin account (bcrypt), HMAC-signed session cookie, all API and websocket routes require it. Put the UI behind HTTPS (reverse proxy) if you expose it beyond your LAN.
-- Optional **two-factor authentication** (System → Two-factor authentication): TOTP compatible with Google Authenticator, Authy, 1Password, Bitwarden etc., enrolled by QR code or setup key, with 8 one-time recovery codes. Codes are replay-protected and failed logins are rate-limited per IP.
+- One owner account plus optional **users with roles** (bcrypt passwords), HMAC-signed session cookie, all API and websocket routes require it. Put the UI behind HTTPS (reverse proxy) if you expose it beyond your LAN.
+- Optional **two-factor authentication** (click your name at the bottom of the sidebar → Two-factor authentication; every user can turn it on for their own account): TOTP compatible with Google Authenticator, Authy, 1Password, Bitwarden etc., enrolled by QR code or setup key, with 8 one-time recovery codes. Codes are replay-protected and failed logins are rate-limited per IP.
 - Existing sessions are invalidated when the token format changes; just sign in again.
 - The file manager and addon installers are jailed to each server's directory (path normalisation + realpath checks). Uploads are capped at 2 GB.
 - Processes run as `PUID:PGID` (default 1000:1000), never as root after startup.

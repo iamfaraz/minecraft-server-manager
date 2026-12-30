@@ -4,9 +4,10 @@ import { PackagePlus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { timeAgo } from '../../lib/format';
-import type { CatalogueItem, InvItem, InventoryStatus, PlayerInventory, ServerSummary, SlotRef, WornSlot } from '../../lib/types';
+import type { CatalogueItem, InvItem, PlayerInventory, ServerSummary, SlotRef, WornSlot } from '../../lib/types';
 import { Modal, Spinner } from '../../components/ui';
 import { PlayerBody, PlayerHead } from '../../components/PlayerSkin';
+import { BridgeNotice } from '../../components/BridgeNotice';
 import { useToast } from '../../components/Toast';
 
 const bare = (id: string) => id.replace(/^minecraft:/, '');
@@ -128,7 +129,6 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
   const qc = useQueryClient();
   const base = `/api/servers/${s.id}/inventory`;
   const key = ['inventory', s.id, player.toLowerCase()];
-  const status = useQuery({ queryKey: ['inventory-status', s.id], queryFn: () => api.get<InventoryStatus>(base), refetchInterval: 10_000 });
   const q = useQuery({
     queryKey: key,
     queryFn: () => api.get<PlayerInventory>(`${base}/${encodeURIComponent(player)}`),
@@ -156,17 +156,8 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
     onSuccess: (inv) => qc.setQueryData(key, inv),
     onError: (e) => toast.error((e as Error).message),
   });
-  const install = useMutation({
-    mutationFn: () => api.post<InventoryStatus>(`${base}/bridge`),
-    onSuccess: (st) => {
-      qc.setQueryData(['inventory-status', s.id], st);
-      toast.success(st.bridge?.running ? 'Installed. Restart the server to turn it on.' : 'Installed. It turns on when the server starts.');
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
 
   const inv = q.data;
-  const bridge = status.data?.bridge;
   const item = inv && selected !== null ? (typeof selected === 'string' ? inv.equipment[selected] : inv.slots[selected]) : null;
   const busy = change.isPending;
 
@@ -268,8 +259,6 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
     );
   }
 
-  const needsBridge = s.edition === 'bedrock' && bridge && (!bridge.ready || bridge.outdated);
-  const updateOnly = !!bridge?.ready && bridge.outdated;
   return (
     <Modal
       open
@@ -284,23 +273,7 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
       }
     >
       <div className="space-y-4">
-        {needsBridge && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
-            <p className="font-medium">{updateOnly ? 'A newer version of the helper is available' : bridge.installed ? (bridge.running ? 'Restart the server to turn on inventory management' : 'Inventory management turns on when the server starts') : 'Bedrock needs a small helper to manage inventories'}</p>
-            <p className="mt-1 text-xs text-amber-200/80">
-              {updateOnly
-                ? 'It also measures the tick rate and counts entities, for finding lag (used by AI assistants over MCP). It takes effect after the next restart.'
-                : "Bedrock has no command that shows an inventory, so Blockhost adds a script that runs inside this server. Nothing is installed on players' devices."}
-              {bridge.installed ? '' : ' After installing, restart the server once.'}
-            </p>
-            {(!bridge.installed || bridge.outdated) && (
-              <button className="btn-primary btn-sm mt-3" disabled={install.isPending} onClick={() => install.mutate()}>
-                {install.isPending && <Spinner />}
-                {bridge.installed ? 'Update the helper' : 'Install the helper'}
-              </button>
-            )}
-          </div>
-        )}
+        <BridgeNotice s={s} why="It is what lets Blockhost read and change inventories on Bedrock." />
         {inv?.pending ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white/[0.03] px-4 py-2.5 text-sm text-muted">
             <span>

@@ -1,6 +1,7 @@
 /**
- * The MCP tools: read-only views of servers for an AI assistant to monitor them and find what to optimize.
- * Each tool needs one of the existing token permissions, checked per server exactly like the HTTP API.
+ * The MCP tools: views of servers for an AI assistant to monitor them and find what to optimize, and (writeTools.ts)
+ * tools that act on them. Each tool needs one of the existing token permissions, checked per server exactly like the
+ * HTTP API; write tools a token has no permission for are not listed.
  */
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -18,6 +19,7 @@ import { measureTicks, tickQueryPlan } from '../servers/ticks.js';
 import type { StatsSample } from '../servers/types.js';
 import { notFound, PropertiesFile } from '../util.js';
 import type { PromptDef, ToolDef } from './protocol.js';
+import { writeTools } from './writeTools.js';
 
 export interface McpContext {
   /** The access token making the call; absent only in tests that call tools directly. */
@@ -165,8 +167,8 @@ const tools: Tool[] = [
       const bridge = await bridgeStatus(i);
       let measurement: unknown = null;
       let hint: string | null = null;
-      if (!bridge.installed) hint = 'The Blockhost Bridge is not installed on this server, so its tick rate cannot be measured. Install it in Blockhost: Players tab, open any player\'s Inventory; it takes effect at the next restart.';
-      else if (bridge.outdated) hint = 'The Blockhost Bridge on this server is older than 1.1 and cannot measure the tick rate. Update it in Blockhost: Players tab, open any player\'s Inventory; it takes effect at the next restart.';
+      if (!bridge.installed) hint = 'The Blockhost Bridge is not installed on this server, so its tick rate cannot be measured. Install it from the server\'s Overview page in Blockhost (or install_bedrock_bridge if the token allows); it takes effect at the next restart.';
+      else if (bridge.outdated) hint = 'The Blockhost Bridge on this server is older than 1.1 and cannot measure the tick rate. Update it from the server\'s Overview page in Blockhost (or install_bedrock_bridge if the token allows); it takes effect at the next restart.';
       else if (i.state === 'running' && !bridge.ready) hint = 'The bridge is installed but has not reported in yet (it starts with the world). If this persists, restart the server.';
       if (measure && bridge.ready) measurement = await bridgePerf(i, { entities: false }).then((r) => r.tick).catch((e) => ({ error: (e as Error).message }));
       return { server: i.rec.name, edition: 'bedrock', state: i.state, budgetMsPerTick: 50, measurement, bridge, hint, stalls: lag, note: 'A stall is one tick that took over a second. tps below 20 or p95 above 50 ms means players feel lag.' };
@@ -326,6 +328,7 @@ const tools: Tool[] = [
       };
     },
   },
+  ...writeTools(server),
 ];
 
 const prompts: PromptDef[] = [
@@ -342,13 +345,13 @@ const prompts: PromptDef[] = [
 4. On Bedrock, get_entity_counts: crowded areas, item piles, farms near players.
 5. get_logs with filter "issues", then "warnings": lag warnings, errors, script errors, out of memory, world compaction.
 6. get_server_settings, list_addons and (Java) get_config_files: view/simulation/tick distance, max-threads, heap, flags, heavy add-ons.
-Separate what the data shows from what you suspect. Then list concrete changes, most impactful first, with the exact setting and value, and what each costs players (e.g. a shorter view distance). Do not change anything yourself: these tools only read.`,
+Separate what the data shows from what you suspect. Then list concrete changes, most impactful first, with the exact setting and value, and what each costs players (e.g. a shorter view distance). Do not change anything until the user agrees. If they do and the access token allows it, apply settings with update_server_properties (take a create_backup first) and restart_server when no one is playing, then measure again.`,
   },
 ];
 
 export const mcpTools = tools;
 export const mcpPrompts = prompts;
 
-export const MCP_INSTRUCTIONS = `Blockhost manages Minecraft Java and Bedrock servers. These tools only read: use them to monitor servers and find what to optimize.
+export const MCP_INSTRUCTIONS = `Blockhost manages Minecraft Java and Bedrock servers. Use these tools to monitor servers and find what to optimize. Tools that change things (start_server, stop_server, restart_server, run_command, update_server_properties, create_backup, manage_player, install_bedrock_bridge) are listed only when the access token allows them; ask the user before using them, since restarts and some commands disconnect players.
 Start with list_servers for ids. For lag: get_tick_health (TPS / tick time; Bedrock uses the Blockhost Bridge script since Bedrock has no tps command), get_thread_cpu (is the main thread saturated?), get_server_stats, get_logs (filter "issues"), get_entity_counts (Bedrock), get_server_settings, list_addons, get_config_files (Java), get_system.
 CPU figures are percent of one core. A tick budget is 50 ms (20 TPS). Measure while the problem is happening: history only covers the last 15 minutes.`;

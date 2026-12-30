@@ -133,11 +133,20 @@ const isOnline = (inst: ServerInstance, player: string) => inst.state === 'runni
  */
 export async function bridgePerf(inst: ServerInstance, opts: { entities?: boolean; radius?: number } = {}): Promise<any> {
   const c = channel(inst.id);
-  if (inst.state === 'running' && c.ready && c.version < 2) throw new HttpError(409, 'The Blockhost Bridge on this server is version 1.0, which cannot measure the tick rate. Update it in Blockhost (Players tab, open any player\'s Inventory), then restart the server.');
+  if (inst.state === 'running' && c.ready && c.version < 2) throw new HttpError(409, 'The Blockhost Bridge on this server is version 1.0, which cannot measure the tick rate. Update it from the server\'s Overview page in Blockhost, then restart the server.');
   const res = await rpc(inst, { op: 'perf', entities: opts.entities !== false, radius: opts.radius ?? 64 });
   if (!res?.ok) throw new HttpError(409, res?.error === 'Unknown operation perf' ? 'The Blockhost Bridge on this server is too old to measure the tick rate. Update it, then restart the server.' : res?.error || 'The bridge could not measure');
   const { ok: _ok, ...rest } = res;
   return rest;
+}
+
+/** Every online player's position (bridge 1.2+), for the live map. */
+export async function bridgePlayers(inst: ServerInstance): Promise<{ name: string; dimension: string; x: number; y: number; z: number; yaw: number }[]> {
+  const c = channel(inst.id);
+  if (inst.state === 'running' && c.ready && c.version < 3) throw new HttpError(409, 'The Blockhost Bridge on this server is too old to show player positions. Update it from the server\'s Overview page, then restart the server.');
+  const res = await rpc(inst, { op: 'players' });
+  if (!res?.ok) throw new HttpError(409, res?.error === 'Unknown operation players' ? 'The Blockhost Bridge on this server is too old to show player positions. Update it, then restart the server.' : res?.error || 'The bridge could not answer');
+  return res.players ?? [];
 }
 
 async function bundledVersion(): Promise<number[] | null> {
@@ -266,4 +275,10 @@ async function flushQueue(inst: ServerInstance, player: string): Promise<void> {
     }
   }
   inst.pushLog(`[Blockhost] Applied ${done} queued inventory change${done === 1 ? '' : 's'} to ${player}${failed.length ? `; ${failed.length} failed (${failed[0]})` : ''}.`);
+}
+
+/** The bridge on this running server has reported in and is new enough (1.1+) to time ticks and count entities. */
+export function bridgeCanMeasure(inst: ServerInstance): boolean {
+  const c = channel(inst.id);
+  return inst.state === 'running' && c.ready && c.version >= 2;
 }

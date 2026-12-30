@@ -67,9 +67,23 @@ export interface ServerRecord {
    * preference: at the next start it gets them back if they are still free, and new ones otherwise.
    */
   portsReleased?: boolean;
-  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope };
+  backup: { schedule: BackupSchedule; keep: number; scope: BackupScope; keepDaily?: number; keepWeekly?: number };
+  /** Timed restarts, commands, announcements and backups. */
+  schedules?: import('./schedule.js').ScheduledTask[];
+  /** Stop the server after it has been empty for a while (and, on Java, start it again when someone joins). */
+  autoStop?: import('./schedule.js').AutoStop;
+  /** Stopped by auto-stop and waiting for a player to join. */
+  sleeping?: boolean;
+  /** A page anyone with the link can open: status, players and how to join. */
+  publicPage?: { enabled: boolean; token: string; showPlayers: boolean; address?: string; message?: string };
+  /** Relay chat between the game and a Discord channel (the bot is set up once, by the owner). */
+  chatBridge?: { enabled: boolean; channelId: string; joins: boolean };
+  /** Live map: BlueMap on Java (served through Blockhost), player positions on Bedrock. */
+  map?: { bluemapPort?: number };
   installed: boolean;
   lastRunning: boolean;
+  /** The updates the last "update available" alert was about, so each is announced once. */
+  lastUpdateAlert?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -7,7 +7,7 @@ import dgram from 'node:dgram';
 import path from 'node:path';
 import readline from 'node:readline';
 import { config } from '../config.js';
-import { bridgeBus, bus } from '../events.js';
+import { bridgeBus, bus, raiseAlert, type Alert } from '../events.js';
 import { serverRoot, serverDir, serverRecordFile } from '../store.js';
 import { readJson, stripAnsi, which, writeJson, HttpError } from '../util.js';
 import { parseLine, type ParsedEvent } from './logparser.js';
@@ -172,6 +172,11 @@ export class ServerInstance extends EventEmitter {
     this.errorDetail = detail ?? (state === 'error' || state === 'crashed' ? this.errorDetail : null);
     bus.publish({ type: 'server.state', id: this.id, state, detail: this.errorDetail ?? undefined });
     if (state === 'running' && this.rec.modpack?.baselinePending) snapshotBaselines(this).catch(() => {});
+  }
+
+  /** Raise an alert about this server (see notify.ts). */
+  alert(a: Omit<Alert, 'id' | 'at' | 'serverId' | 'serverName'>): void {
+    raiseAlert({ ...a, serverId: this.id, serverName: this.rec.name });
   }
 
   setProgress(pct: number | null, message: string) {
@@ -491,7 +496,10 @@ export class ServerInstance extends EventEmitter {
   private handleEvent(ev: ParsedEvent) {
     switch (ev.kind) {
       case 'started':
-        if (this.state === 'starting') this.setState('running');
+        if (this.state === 'starting') {
+          this.setState('running');
+          this.alert({ kind: 'server.started', level: 'info', title: 'Server started', message: 'Players can join now.' });
+        }
         this.restartTimes = [];
         if (this.usesNetherNetListener) this.verifyNetherNet(this.proc).catch(() => {});
         break;
@@ -515,10 +523,14 @@ export class ServerInstance extends EventEmitter {
         this.persistSeen();
         this.emitPlayers();
         this.enforceBlock(ev.name, p.id);
+        if (!existing) this.alert({ kind: 'player.joined', level: 'info', title: `${ev.name} joined`, message: `${this.players.size} player${this.players.size === 1 ? '' : 's'} online.`, fields: { Player: ev.name } });
         break;
       }
       case 'leave':
-        if (this.players.delete(ev.name.toLowerCase())) this.emitPlayers();
+        if (this.players.delete(ev.name.toLowerCase())) {
+          this.emitPlayers();
+          this.alert({ kind: 'player.left', level: 'info', title: `${ev.name} left`, message: `${this.players.size} player${this.players.size === 1 ? '' : 's'} online.`, fields: { Player: ev.name } });
+        }
         break;
       case 'port-in-use':
         this.errorDetail = 'Port already in use';
@@ -568,9 +580,19 @@ export class ServerInstance extends EventEmitter {
       this.rec.lastRunning = false;
       this.save().catch(() => {});
       this.setState('stopped');
+      this.alert({ kind: 'server.stopped', level: 'info', title: 'Server stopped', message: 'The server was stopped.' });
       return;
     }
     this.setState('crashed', oom ? 'Out of memory' : this.errorDetail || `Exit code ${code}`);
+    {
+      const recent = this.restartTimes.filter((t) => Date.now() - t < 10 * 60_000).length;
+      const willRestart = this.rec.restartOnCrash && recent < 3;
+      const fields: Record<string, string> = { 'Exit code': String(code ?? '—') };
+      if (signal) fields.Signal = signal;
+      fields['Restarting'] = willRestart ? `yes, attempt ${recent + 1} of 3` : this.rec.restartOnCrash ? 'no, too many crashes in 10 minutes' : 'no, auto-restart is off';
+      if (oom) this.alert({ kind: 'server.oom', level: 'error', title: 'Out of memory', message: this.rec.edition === 'java' ? 'The server was killed for using too much memory. Raise its memory (heap) in Settings, or the container limit.' : 'The server was killed for using too much memory. Check the container memory limit.', fields });
+      else this.alert({ kind: 'server.crashed', level: 'error', title: 'Server crashed', message: this.errorDetail ? `It stopped unexpectedly: ${this.errorDetail}.` : 'It stopped unexpectedly. Check the console for the last lines.', fields });
+    }
     if (this.rec.restartOnCrash) {
       const now = Date.now();
       this.restartTimes = this.restartTimes.filter((t) => now - t < 10 * 60_000);

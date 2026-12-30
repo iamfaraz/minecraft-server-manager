@@ -13,6 +13,15 @@ import { playit } from './playit.js';
 import { init as initInventory } from './inventory/index.js';
 import { broadcaster } from './broadcaster.js';
 import { downloads, sweepPartials, wireBus } from './downloads.js';
+import { notifier } from './notify.js';
+import { perf, startPerf } from './servers/perfMonitor.js';
+import { scheduler } from './servers/scheduler.js';
+import { offsite } from './offsite.js';
+import { startChatBridge } from './chatBridge.js';
+import { startLiveMap } from './map.js';
+import { pregen } from './servers/worldTools.js';
+import { users } from './users.js';
+import { audit } from './audit.js';
 import { bus } from './events.js';
 
 async function main() {
@@ -40,10 +49,23 @@ async function main() {
   // Pack files download straight into the server folder (<servers>/<id>/root/mods/…).
   await sweepPartials(config.serversDir, 3);
   wireBus(downloads, bus);
+  await notifier.load();
+  await users.load();
+  await audit.load();
+  notifier.attach();
   await manager.init();
+  audit.resolveName = (id) => manager.instances.get(id)?.rec.name;
   broadcaster.init((id) => manager.instances.get(id), () => [...manager.instances.values()]);
   initInventory((id) => manager.instances.get(id));
   await playit.init();
+  await startPerf();
+  await offsite.load();
+  offsite.attach();
+  const chat = startChatBridge(() => manager.all());
+  await chat.load();
+  startLiveMap(() => manager.all());
+  pregen.init();
+  scheduler.start();
 
   await app.listen({ port: config.port, host: config.host, listenTextResolver: (addr) => `listening on ${addr}` });
   app.log.info(`Blockhost ready on http://${config.host}:${config.port} (data: ${config.dataDir})`);
@@ -55,8 +77,11 @@ async function main() {
     app.log.info(`${sig} received; stopping servers gracefully`);
     const force = setTimeout(() => process.exit(1), config.stopTimeoutMs + 30_000);
     try {
+      scheduler.stop();
+      chat.stop();
       await broadcaster.shutdown();
       await manager.shutdown();
+      await perf.stop();
       await playit.stop();
       await app.close();
     } finally {

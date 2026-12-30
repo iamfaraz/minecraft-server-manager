@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireAuth } from '../auth.js';
-import { requestToken, visibleTo } from '../api/guard.js';
+import { requestLimits, visibleTo } from '../api/guard.js';
 import { downloads } from '../downloads.js';
 import { bad, HttpError, notFound } from '../util.js';
 
@@ -39,7 +39,7 @@ export async function downloadRoutes(app: FastifyInstance) {
     return { ok: true };
   });
   app.delete('/api/downloads/history', async (req) => {
-    if (requestToken(req)?.servers) throw new HttpError(403, 'Tokens limited to some servers cannot clear the whole history');
+    if (requestLimits(req)?.servers) throw new HttpError(403, 'Accounts and tokens limited to some servers cannot clear the whole history');
     downloads.clearHistory();
     return { ok: true };
   });

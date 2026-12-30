@@ -19,6 +19,8 @@ import { installPackFiles } from '../modpacks/install.js';
 import { applyPackUpdate, isUpdating, modpackReinstall, packArchivePath } from '../modpacks/update.js';
 import { deleteStaged, getStaged, stagedFile, type StagedPack } from '../modpacks/store.js';
 import { applyRetention, backupFile, createBackup, extractWorld, listBackups, restoreBackup, worldDirs } from '../backups.js';
+import { checkUpdates } from '../updates.js';
+import { isWaking, stopWaker, waitForWakerClosed } from './waker.js';
 import { applyImport, getImport } from '../imports.js';
 
 const ALL_TYPES: ServerType[] = [...JAVA_TYPES, 'BEDROCK'];
@@ -46,6 +48,16 @@ export class ServerManager {
   instances = new Map<string, ServerInstance>();
   private timers: NodeJS.Timeout[] = [];
   private lastBackupCheck = new Map<string, number>();
+
+  /** Add an instance made elsewhere (a clone or a server from a template). */
+  adopt(inst: ServerInstance): void {
+    this.instances.set(inst.id, inst);
+  }
+
+  /** Every server instance, for background jobs. */
+  all(): ServerInstance[] {
+    return [...this.instances.values()];
+  }
 
   list(): ServerSummary[] {
     return [...this.instances.values()].map((i) => i.summary()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -75,6 +87,8 @@ export class ServerManager {
     this.timers.push(setInterval(() => this.pollPings(), 10_000));
     this.timers.push(setInterval(() => this.pollDisk(), 60_000));
     this.timers.push(setInterval(() => this.runScheduledBackups(), 60_000));
+    this.timers.push(setInterval(() => void this.checkForUpdates(), 6 * 3600_000));
+    setTimeout(() => void this.checkForUpdates(), 5 * 60_000).unref();
     setTimeout(() => this.pollDisk(), 2000);
   }
 
@@ -135,6 +149,24 @@ export class ServerManager {
     }
   }
 
+  /** Look for newer server builds and versions in the background, and raise one alert per new update. */
+  private async checkForUpdates() {
+    for (const inst of this.instances.values()) {
+      if (!inst.rec.installed) continue;
+      try {
+        const r = await checkUpdates(inst);
+        const offers = [r.build?.available ? r.build.label : null, r.version.available ? r.version.label : null, r.modpack?.available && r.modpack.latest ? `${inst.rec.modpack?.title ?? 'Modpack'} ${r.modpack.latest.versionNumber}` : null].filter((x): x is string => !!x);
+        const key = offers.join(' | ');
+        if (!key || inst.rec.lastUpdateAlert === key) continue;
+        inst.rec.lastUpdateAlert = key;
+        await inst.save();
+        inst.alert({ kind: 'update.available', level: 'info', title: 'Update available', message: `Available: ${offers.join('; ')}. Install it from the server's Versions page.` });
+      } catch {
+        /* offline or the source is down; try again next time */
+      }
+    }
+  }
+
   private async runScheduledBackups() {
     const now = Date.now();
     for (const inst of this.instances.values()) {
@@ -152,10 +184,12 @@ export class ServerManager {
       this.lastBackupCheck.set(inst.id, now);
       try {
         await createBackup(inst, { scope: inst.rec.backup.scope || 'world', auto: true, label: 'Scheduled' });
-        await applyRetention(inst.id, inst.rec.backup.keep || 7);
+        await applyRetention(inst.id, { keep: inst.rec.backup.keep || 7, keepDaily: inst.rec.backup.keepDaily, keepWeekly: inst.rec.backup.keepWeekly });
         inst.pushLog('[Blockhost] Scheduled backup complete');
+        inst.alert({ kind: 'backup.completed', level: 'info', title: 'Backup done', message: 'The scheduled backup finished.' });
       } catch (e) {
         inst.pushLog(`[Blockhost] Scheduled backup failed: ${(e as Error).message}`);
+        inst.alert({ kind: 'backup.failed', level: 'error', title: 'Backup failed', message: `The scheduled backup failed: ${(e as Error).message}` });
       }
     }
   }
@@ -303,6 +337,14 @@ export class ServerManager {
     if (isUpdating(id) && !fromPackUpdate) throw conflict('The modpack is being updated');
     if (inst.isActive) throw conflict('Server is already running');
     if (inst.state === 'installing') throw conflict('Server is installing');
+    if (isWaking(id)) {
+      stopWaker(id); // the start-on-join listener holds the server's port
+      await waitForWakerClosed(inst.rec.port);
+    }
+    if (inst.rec.sleeping) {
+      inst.rec.sleeping = false;
+      await inst.save();
+    }
     await this.fitGeyser(inst);
     let changed = this.reclaimPorts(inst);
     if (resolve?.mode === 'custom') {
@@ -613,7 +655,14 @@ export class ServerManager {
     if (patch.name !== undefined) rec.name = String(patch.name).trim() || rec.name;
     if (patch.autoStart !== undefined) rec.autoStart = !!patch.autoStart;
     if (patch.restartOnCrash !== undefined) rec.restartOnCrash = !!patch.restartOnCrash;
-    if (patch.backup) rec.backup = { ...rec.backup, ...patch.backup };
+    if (patch.backup) {
+      rec.backup = { ...rec.backup, ...patch.backup };
+      for (const k of ['keepDaily', 'keepWeekly'] as const) {
+        const v = Math.min(100, Math.max(0, Math.round(Number(rec.backup[k] ?? 0)) || 0));
+        if (v) rec.backup[k] = v;
+        else delete rec.backup[k];
+      }
+    }
     if (patch.port !== undefined && Number(patch.port) !== rec.port) {
       this.setPort(inst, 'port', Number(patch.port), false);
       delete rec.portsReleased;
@@ -762,6 +811,7 @@ export class ServerManager {
   }
 
   async remove(id: string, deleteFiles: boolean): Promise<void> {
+    stopWaker(id);
     const inst = this.get(id);
     if (inst.isActive) await inst.stop(30_000);
     this.instances.delete(id);

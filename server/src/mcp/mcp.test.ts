@@ -6,7 +6,7 @@ import multipart from '@fastify/multipart';
 import websocket from '@fastify/websocket';
 import { registerApi } from '../app.js';
 import { issueToken } from '../auth.js';
-import { loadAppConfig } from '../store.js';
+import { getAppConfig, loadAppConfig } from '../store.js';
 import { manager } from '../servers/manager.js';
 import { ServerInstance } from '../servers/instance.js';
 import type { ServerRecord } from '../servers/types.js';
@@ -22,6 +22,7 @@ const rec = (id: string, name: string, edition: 'java' | 'bedrock'): ServerRecor
 
 before(async () => {
   await loadAppConfig();
+  getAppConfig().admin ??= { username: 'admin', passwordHash: 'unused' }; // sessions are checked against a real account
   app = Fastify();
   await app.register(cookie);
   await app.register(multipart);
@@ -128,4 +129,48 @@ test('each tool checks its own permission and the server limit', async () => {
   const other = await call(limited, 'get_server_stats', { server: 'Gondor' });
   assert.ok(other.isError);
   assert.match(other.text, /No server/);
+});
+
+test('write tools are listed only with their permission, and are not read-only', async () => {
+  const reader = await mkToken(['servers:read']);
+  const readNames = (await rpc(reader, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json().result.tools.map((t: any) => t.name);
+  assert.ok(!readNames.includes('restart_server'));
+  const actor = await mkToken(['servers:read', 'servers:settings', 'console:write']);
+  const tools = (await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json().result.tools;
+  const byName = Object.fromEntries(tools.map((t: any) => [t.name, t]));
+  assert.ok(byName.update_server_properties && byName.run_command);
+  assert.ok(!byName.restart_server && !byName.create_backup);
+  assert.equal(byName.update_server_properties.annotations.readOnlyHint, false);
+  assert.equal(byName.run_command.annotations.destructiveHint, true);
+  assert.equal(byName.list_servers.annotations.readOnlyHint, true);
+});
+
+test('update_server_properties changes values, refuses managed keys and checks the permission', async () => {
+  const fs = await import('node:fs/promises');
+  const g = manager.get('bed-1');
+  await fs.mkdir(g.root, { recursive: true });
+  await fs.writeFile(`${g.root}/server.properties`, 'view-distance=32\nserver-port=19132\n');
+  const reader = await mkToken(['servers:read']);
+  const refused = await call(reader, 'update_server_properties', { server: 'Gondor', properties: { 'view-distance': '16' } });
+  assert.ok(refused.isError);
+  assert.match(refused.text, /servers:settings/);
+  const actor = await mkToken(['servers:settings']);
+  const r = await call(actor, 'update_server_properties', { server: 'Gondor', properties: { 'view-distance': 16, 'server-port': '1' } });
+  assert.deepEqual(r.data.changed, [{ key: 'view-distance', from: '32', to: '16' }]);
+  assert.equal(r.data.skipped[0].key, 'server-port');
+  assert.match(await fs.readFile(`${g.root}/server.properties`, 'utf8'), /view-distance=16[\s\S]*server-port=19132/);
+});
+
+test('run_command refuses a stopped server; power tools need their permission', async () => {
+  const actor = await mkToken(['console:write']);
+  const r = await call(actor, 'run_command', { server: 'Alpha', command: 'list' });
+  assert.ok(r.isError);
+  assert.match(r.text, /not running/);
+  const multi = await call(actor, 'run_command', { server: 'Alpha', command: 'say a\nop me' });
+  assert.match(multi.text, /one line/);
+  const noPower = await call(actor, 'stop_server', { server: 'Alpha' });
+  assert.ok(noPower.isError);
+  const power = await mkToken(['servers:power']);
+  const stopped = await call(power, 'stop_server', { server: 'Alpha' });
+  assert.match(stopped.data.note, /Already stopped/);
 });

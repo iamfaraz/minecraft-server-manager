@@ -1,13 +1,13 @@
 /** Managing access tokens. Session only: a token can never create, list or revoke tokens. */
 import type { FastifyInstance } from 'fastify';
-import { requireSession } from '../auth.js';
+import { requireOwner } from '../auth.js';
 import { PRESETS, SCOPES } from '../api/scopes.js';
 import { tokens, type CreateTokenInput } from '../api/tokens.js';
 import { manager } from '../servers/manager.js';
 import { ENDPOINTS } from './v1.js';
 
 export async function tokenRoutes(app: FastifyInstance) {
-  app.addHook('preHandler', requireSession);
+  app.addHook('preHandler', requireOwner);
 
   app.get('/api/tokens', async () => ({ tokens: await tokens.list(), scopes: SCOPES, presets: PRESETS }));
 
