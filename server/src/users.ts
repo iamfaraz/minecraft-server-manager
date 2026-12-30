@@ -28,6 +28,8 @@ export interface Account {
   username: string;
   passwordHash: string;
   totp?: TotpState;
+  /** Part of every session token; replacing it logs the account out everywhere (password or 2FA changes). */
+  sessionKey?: string;
 }
 
 export type RoleId = 'admin' | 'moderator' | 'starter' | 'viewer' | 'custom';
@@ -86,7 +88,7 @@ export function effectiveScopes(u: Pick<User, 'role' | 'scopes' | 'servers'>): s
 }
 
 const view = (u: User): UserView => {
-  const { passwordHash: _p, totp, ...rest } = u;
+  const { passwordHash: _p, sessionKey: _k, totp, ...rest } = u;
   return { ...rest, twoFactor: !!totp?.enabled, effectiveScopes: effectiveScopes(u) };
 };
 
@@ -126,7 +128,7 @@ export class UserStore {
     if (!/^[A-Za-z0-9_.-]{2,32}$/.test(username)) throw new HttpError(400, 'Usernames are 2-32 letters, digits, dots, dashes or underscores');
     if (this.byName(username) || (ownerName && ownerName.toLowerCase() === username.toLowerCase())) throw new HttpError(409, 'That username is taken');
     checkPassword(input.password);
-    const u: User = { id: crypto.randomBytes(6).toString('hex'), username, passwordHash: await bcrypt.hash(input.password!, 10), role: 'viewer', createdAt: new Date().toISOString() };
+    const u: User = { id: crypto.randomBytes(6).toString('hex'), username, passwordHash: await bcrypt.hash(input.password!, 10), sessionKey: crypto.randomBytes(12).toString('base64url'), role: 'viewer', createdAt: new Date().toISOString() };
     this.apply(u, input, serverIds);
     this.users.push(u);
     await this.save();
@@ -139,6 +141,7 @@ export class UserStore {
     if (input.password !== undefined) {
       checkPassword(input.password);
       u.passwordHash = await bcrypt.hash(input.password, 10);
+      u.sessionKey = crypto.randomBytes(12).toString('base64url'); // the old password's sessions end
     }
     await this.save();
     return view(u);

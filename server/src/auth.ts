@@ -25,20 +25,36 @@ function sign(payload: string): string {
   return crypto.createHmac('sha256', getAppConfig().secret).update(payload).digest('base64url');
 }
 
+const keyOf = (username: string) => accountFor(username)?.account.sessionKey ?? '';
+
+/** Tokens: scope.user.expiry.key.signature; the key is the account's sessionKey when issued. */
 function issue(scope: 's' | 'mfa', username: string, ttl: number): string {
   const exp = Date.now() + ttl;
-  const payload = `${scope}.${Buffer.from(username).toString('base64url')}.${exp}`;
+  const payload = `${scope}.${Buffer.from(username).toString('base64url')}.${exp}.${keyOf(username)}`;
   return `${payload}.${sign(payload)}`;
 }
 function verify(scope: 's' | 'mfa', token: string | undefined): string | null {
   if (!token) return null;
   const parts = token.split('.');
-  if (parts.length !== 4 || parts[0] !== scope) return null;
-  const payload = `${parts[0]}.${parts[1]}.${parts[2]}`;
+  // 4 parts: tokens from before session keys existed (accepted only while the account has no key yet)
+  if ((parts.length !== 4 && parts.length !== 5) || parts[0] !== scope) return null;
+  const sig = parts[parts.length - 1];
+  const payload = parts.slice(0, -1).join('.');
   const expected = sign(payload);
-  if (expected.length !== parts[3].length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts[3]))) return null;
-  if (Number(parts[2]) < Date.now()) return null;
-  return Buffer.from(parts[1], 'base64url').toString();
+  if (expected.length !== sig.length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return null;
+  if (!(Number(parts[2]) >= Date.now())) return null;
+  const username = Buffer.from(parts[1], 'base64url').toString();
+  const key = parts.length === 5 ? parts[3] : '';
+  if (key !== keyOf(username)) return null;
+  return username;
+}
+
+/** End every session (and pending 2FA login) of an account. Call before issuing the caller a fresh cookie. */
+export async function rotateSessionKey(username: string): Promise<void> {
+  const a = accountFor(username);
+  if (!a) return;
+  a.account.sessionKey = crypto.randomBytes(12).toString('base64url');
+  await saveAccount(username);
 }
 
 export const issueToken = (username: string) => issue('s', username, TTL_MS);
@@ -69,8 +85,10 @@ export function totpEnabled(username: string): boolean {
 }
 
 /** Start enrolment: generate a pending secret and return QR + manual key. Not active until confirmed. */
-export async function totpBeginSetup(username: string): Promise<{ secret: string; otpauthUrl: string; qrDataUrl: string; issuer: string; account: string }> {
+export async function totpBeginSetup(username: string, currentCode = ''): Promise<{ secret: string; otpauthUrl: string; qrDataUrl: string; issuer: string; account: string }> {
   const acc = account(username);
+  // replacing a working authenticator needs a code from it, so a stolen session can't swap in its own
+  if (acc.totp?.enabled && !(await consumeSecondFactor(username, currentCode))) throw new HttpError(403, 'Enter a code from your current authenticator to set up a new one');
   const secret = generateSecret();
   acc.totp = { ...(acc.totp || { secret: '', enabled: false, recoveryHashes: [] }), pendingSecret: secret };
   await saveAccount(username);
@@ -88,6 +106,7 @@ export async function totpConfirm(username: string, code: string): Promise<strin
   if (counter === null) throw new HttpError(400, 'That code is not valid. Check the time on your device and try again.');
   const codes = generateRecoveryCodes();
   acc.totp = { secret: pending, enabled: true, recoveryHashes: codes.map(hashRecovery), lastCounter: counter, enabledAt: new Date().toISOString() };
+  acc.sessionKey = crypto.randomBytes(12).toString('base64url');
   await saveAccount(username);
   return codes;
 }
@@ -97,6 +116,7 @@ export async function totpDisable(username: string, password: string, code: stri
   if (!(await bcrypt.compare(password, acc.passwordHash))) throw new HttpError(403, 'Password is incorrect');
   if (acc.totp?.enabled && !(await consumeSecondFactor(username, code))) throw new HttpError(403, 'Invalid authentication code');
   delete acc.totp;
+  acc.sessionKey = crypto.randomBytes(12).toString('base64url');
   await saveAccount(username);
 }
 
@@ -164,6 +184,7 @@ export async function changePassword(username: string, current: string, next: st
   if (!(await bcrypt.compare(current, acc.passwordHash))) throw new HttpError(403, 'Current password is incorrect');
   if (!next || next.length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
   acc.passwordHash = await bcrypt.hash(next, 10);
+  acc.sessionKey = crypto.randomBytes(12).toString('base64url');
   await saveAccount(username);
 }
 
@@ -176,6 +197,8 @@ export function setSessionCookie(reply: FastifyReply, token: string): void {
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
+    // over HTTPS (directly or through a trusted proxy) the cookie is never sent in clear
+    secure: reply.request.protocol === 'https',
     maxAge: TTL_MS / 1000,
   });
 }

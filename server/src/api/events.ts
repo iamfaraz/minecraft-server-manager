@@ -9,6 +9,8 @@ import { bus, type BusEvent } from '../events.js';
 import { manager } from '../servers/manager.js';
 import { HOST_MARK } from '../servers/hostlog.js';
 import { userFromCookieHeader } from '../auth.js';
+import { isCrossSite } from '../security.js';
+import { principalFor } from '../users.js';
 import { serverDto } from '../routes/v1.js';
 import { canSeeServer, isExpired, tokens, type StoredToken } from './tokens.js';
 
@@ -73,6 +75,8 @@ interface Client {
   ws: WebSocket;
   token?: StoredToken;
   session: boolean;
+  /** A logged-in user other than the owner: held to their role and servers, like a token. */
+  limits?: Pick<StoredToken, 'scopes' | 'servers'>;
   logs: Set<string>;
 }
 
@@ -90,7 +94,7 @@ export async function eventRoutes(app: FastifyInstance) {
         clients.delete(c);
         continue;
       }
-      if (mayReceive(c.token, ev, c.logs)) send(c, toV1(ev));
+      if (mayReceive(c.token ?? c.limits, ev, c.logs)) send(c, toV1(ev));
     }
   });
   tokens.events.on('revoked', (id: string) => {
@@ -98,8 +102,9 @@ export async function eventRoutes(app: FastifyInstance) {
   });
 
   const hello = (c: Client) => {
-    const servers = c.token && !c.token.scopes.includes('servers:read') ? [] : manager.list().filter((s) => canSeeServer(c.token, s.id)).map(serverDto);
-    send(c, { event: 'hello', serverId: null, data: { scopes: c.token?.scopes ?? null, servers } });
+    const lim = c.token ?? c.limits;
+    const servers = lim && !lim.scopes.includes('servers:read') ? [] : manager.list().filter((s) => canSeeServer(lim, s.id)).map(serverDto);
+    send(c, { event: 'hello', serverId: null, data: { scopes: lim?.scopes ?? null, servers } });
   };
 
   app.get('/api/v1/events', { websocket: true }, async (socket, req) => {
@@ -123,8 +128,11 @@ export async function eventRoutes(app: FastifyInstance) {
 
     const header = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
     if (header) await accept(header);
-    else if (userFromCookieHeader(req.headers.cookie)) {
+    else if (!isCrossSite(req.headers, req.host) && principalFor(userFromCookieHeader(req.headers.cookie))) {
+      // the cookie must belong to an enabled account, and a user other than the owner keeps their role's limits
+      const p = principalFor(userFromCookieHeader(req.headers.cookie))!;
       c.session = true;
+      if (!p.owner) c.limits = { scopes: p.scopes, servers: p.servers };
       hello(c);
     } else {
       const timer = setTimeout(() => {
@@ -146,8 +154,9 @@ export async function eventRoutes(app: FastifyInstance) {
       if ((msg?.type === 'subscribe' || msg?.type === 'unsubscribe') && typeof msg.serverId === 'string') {
         const id = msg.serverId;
         if (msg.type === 'unsubscribe') return void c.logs.delete(id);
-        if (c.token && (!c.token.scopes.includes('console:read') || !canSeeServer(c.token, id))) {
-          return send(c, { event: 'error', serverId: id, data: { code: 'forbidden', message: 'This token cannot read that console' } });
+        const lim = c.token ?? c.limits;
+        if (lim && (!lim.scopes.includes('console:read') || !canSeeServer(lim, id))) {
+          return send(c, { event: 'error', serverId: id, data: { code: 'forbidden', message: 'You cannot read that console' } });
         }
         const inst = manager.instances.get(id);
         if (!inst) return send(c, { event: 'error', serverId: id, data: { code: 'not_found', message: 'Server not found' } });

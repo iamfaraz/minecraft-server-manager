@@ -71,9 +71,28 @@ async function alreadyHave(f: MrpackFile, full: string): Promise<boolean> {
   }
 }
 
+/**
+ * Hosts a pack may download from: the ones the Modrinth pack format allows. A pack is a file anyone can make, and
+ * without this its URLs could point Blockhost at services on your own network.
+ */
+const PACK_HOSTS = new Set(['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com']);
+const extraOrigins = new Set<string>();
+/** For tests: let packs download from a local fixture server. */
+export const allowPackOrigin = (origin: string) => extraOrigins.add(new URL(origin).origin);
+
+export function packUrlAllowed(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (extraOrigins.has(u.origin)) return true;
+    return u.protocol === 'https:' && PACK_HOSTS.has(u.hostname.toLowerCase()) && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
 export async function downloadPackFile(f: MrpackFile, dest: string, ctx: DownloadCtx, m: DownloadManager): Promise<void> {
-  const [url, ...mirrors] = f.downloads;
-  if (!url) throw new Error(`No download URL for ${f.path}`);
+  const [url, ...mirrors] = f.downloads.filter(packUrlAllowed);
+  if (!url) throw new Error(`No allowed download URL for ${f.path} (packs may download from ${[...PACK_HOSTS].join(', ')})`);
   if (await alreadyHave(f, dest)) return;
   await m.download(url, dest, { backoffMs: PACK_BACKOFF_MS, ...ctx, mirrors, label: path.basename(f.path), sha512: f.hashes.sha512, sha1: f.hashes.sha512 ? undefined : f.hashes.sha1, expectedSize: f.fileSize || undefined });
 }

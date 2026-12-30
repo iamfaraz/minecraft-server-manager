@@ -35,8 +35,15 @@ export function onBackupCreated(fn: BackupHook): void {
 }
 
 /** Change a backup's stored details. */
+/** Server and backup ids come from URLs: refuse anything that could reach outside the backups folder. */
+export function backupDir(id: string, backupId: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new HttpError(400, 'Invalid server id');
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(backupId) || backupId.length > 200) throw new HttpError(400, 'Invalid backup id');
+  return serverBackupsDir(id);
+}
+
 export async function updateBackupMeta(id: string, backupId: string, patch: Partial<BackupMeta>): Promise<void> {
-  const f = path.join(serverBackupsDir(id), `${backupId}.json`);
+  const f = path.join(backupDir(id, backupId), `${backupId}.json`);
   const meta = await readJson<BackupMeta | null>(f, null);
   if (!meta) return;
   await writeJson(f, { ...meta, ...patch });
@@ -68,7 +75,7 @@ export async function listBackups(id: string): Promise<BackupMeta[]> {
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export const backupFile = (id: string, backupId: string) => path.join(serverBackupsDir(id), `${backupId}.tar.gz`);
+export const backupFile = (id: string, backupId: string) => path.join(backupDir(id, backupId), `${backupId}.tar.gz`);
 
 /**
  * Create a backup. When the server is running the world is frozen first:
@@ -188,7 +195,7 @@ async function createBackupLocked(inst: ServerInstance, opts: { label?: string; 
 }
 
 export async function deleteBackup(id: string, backupId: string): Promise<void> {
-  const dir = serverBackupsDir(id);
+  const dir = backupDir(id, backupId);
   await fsp.rm(path.join(dir, `${backupId}.tar.gz`), { force: true });
   await fsp.rm(path.join(dir, `${backupId}.json`), { force: true });
   bus.publish({ type: 'backup.changed', id });
@@ -216,7 +223,7 @@ export async function extractWorld(archive: string, meta: BackupMeta, targetRoot
 
 export async function restoreBackup(inst: ServerInstance, backupId: string): Promise<void> {
   if (inst.isActive || inst.state === 'installing') throw new HttpError(409, 'Stop the server before restoring');
-  const dir = serverBackupsDir(inst.id);
+  const dir = backupDir(inst.id, backupId);
   const meta = await readJson<BackupMeta | null>(path.join(dir, `${backupId}.json`), null);
   const archive = path.join(dir, `${backupId}.tar.gz`);
   if (!meta || !(await exists(archive))) throw new HttpError(404, 'Backup not found');
@@ -316,7 +323,7 @@ export function restoreTarget(p: string, meta: Pick<BackupMeta, 'edition' | 'lev
  * only be restored while the server is stopped (it would overwrite them again, or crash).
  */
 export async function restoreFiles(inst: ServerInstance, backupId: string, paths: string[]): Promise<string[]> {
-  const dir = serverBackupsDir(inst.id);
+  const dir = backupDir(inst.id, backupId);
   const meta = await readJson<BackupMeta | null>(path.join(dir, `${backupId}.json`), null);
   if (!meta) throw new HttpError(404, 'Backup not found');
   const clean = [...new Set(paths.map((p) => String(p).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')))].filter(Boolean);
