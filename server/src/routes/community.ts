@@ -1,10 +1,12 @@
 /** Discord chat bridge settings and the live map (BlueMap proxy, Bedrock player positions). */
+import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth, requireOwner } from '../auth.js';
 import { chatBridge } from '../chatBridge.js';
 import { bridgePlayers } from '../inventory/bedrock.js';
 import { liveMap } from '../map.js';
+import { worldMap } from '../worldmap/service.js';
 import { manager } from '../servers/manager.js';
 import { HttpError } from '../util.js';
 
@@ -60,6 +62,38 @@ export async function communityRoutes(app: FastifyInstance) {
       if (inst.rec.edition !== 'bedrock') throw new HttpError(400, 'Player positions come from the Bedrock bridge; Java servers use BlueMap');
       if (inst.state !== 'running') return { running: false, players: [] };
       return { running: true, players: await bridgePlayers(inst) };
+    });
+
+    // Built-in Bedrock map: render status and controls, and the tiles it draws.
+    srv.get<{ Params: { id: string } }>('/api/servers/:id/map/render', async (req) => worldMap().status(manager.get(req.params.id)));
+    srv.post<{ Params: { id: string } }>('/api/servers/:id/map/render', async (req) => {
+      const inst = manager.get(req.params.id);
+      worldMap().startRender(inst);
+      return worldMap().status(inst);
+    });
+    srv.put<{ Params: { id: string }; Body: { renderEveryHours?: number } }>('/api/servers/:id/map/render', async (req) => {
+      const inst = manager.get(req.params.id);
+      await worldMap().setSchedule(inst, Number(req.body?.renderEveryHours ?? 0));
+      return worldMap().status(inst);
+    });
+    srv.delete<{ Params: { id: string } }>('/api/servers/:id/map/render', async (req) => {
+      const inst = manager.get(req.params.id);
+      await worldMap().clear(inst);
+      return worldMap().status(inst);
+    });
+    srv.get<{ Params: { id: string; dim: string; zoom: string; file: string } }>('/api/servers/:id/map/tiles/:dim/:zoom/:file', async (req, reply) => {
+      const inst = manager.get(req.params.id);
+      const file = worldMap().tilePath(inst.id, req.params.dim, req.params.zoom, req.params.file);
+      let st: fs.Stats;
+      try {
+        st = await fs.promises.stat(file);
+      } catch {
+        throw new HttpError(404, 'No such tile');
+      }
+      const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+      reply.header('cache-control', 'private, max-age=60').header('etag', etag).type('image/png');
+      if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+      return reply.send(fs.createReadStream(file));
     });
 
     // BlueMap's web app, served through Blockhost (same login). A bare /view redirects so relative URLs resolve.

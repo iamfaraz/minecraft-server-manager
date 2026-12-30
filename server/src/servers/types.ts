@@ -80,7 +80,8 @@ export interface ServerRecord {
   /** Relay chat between the game and a Discord channel (the bot is set up once, by the owner). */
   chatBridge?: { enabled: boolean; channelId: string; joins: boolean };
   /** Live map: BlueMap on Java (served through Blockhost), player positions on Bedrock. */
-  map?: { bluemapPort?: number };
+  /** bluemapPort: Java BlueMap. renderEveryHours: built-in Bedrock map renderer schedule (0 or unset = only on demand). */
+  map?: { bluemapPort?: number; renderEveryHours?: number };
   installed: boolean;
   lastRunning: boolean;
   /** The updates the last "update available" alert was about, so each is announced once. */

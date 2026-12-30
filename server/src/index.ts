@@ -19,6 +19,7 @@ import { scheduler } from './servers/scheduler.js';
 import { offsite } from './offsite.js';
 import { startChatBridge } from './chatBridge.js';
 import { startLiveMap } from './map.js';
+import { startWorldMap } from './worldmap/service.js';
 import { pregen } from './servers/worldTools.js';
 import { users } from './users.js';
 import { audit } from './audit.js';
@@ -64,6 +65,7 @@ async function main() {
   const chat = startChatBridge(() => manager.all());
   await chat.load();
   startLiveMap(() => manager.all());
+  startWorldMap(() => manager.all());
   pregen.init();
   scheduler.start();
 
