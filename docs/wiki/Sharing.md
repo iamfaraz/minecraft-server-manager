@@ -31,7 +31,21 @@ Mentions and formatting are cleaned in both directions.
 On a server's **Map** tab:
 
 - **Java:** **Install BlueMap** adds the [BlueMap](https://bluemap.bluecolored.de) plugin or mod, accepts its resource download, and keeps its web server on `127.0.0.1`. Blockhost shows the 3D map in the page behind your login. Rendering starts after the next restart and takes a while on big worlds.
-- **Bedrock:** a top-down view of where each player is, with the direction they face, updated live from the [Blockhost Bridge](Bedrock.md#the-blockhost-bridge) 1.2+. There is no terrain.
+- **Bedrock:** Blockhost draws the world itself, top-down, and shows players on it live. See [Bedrock map](#bedrock-map) below.
+
+### Bedrock map
+
+**Draw the map** (or **Update map**) copies the world without stopping the server (the same `save hold` / `save resume` freeze that backups use) and draws it in the background at low CPU priority. A small world takes a few seconds; a big one a few minutes. Updates only redraw the areas that changed. Choose **Redraw every hour / 3 / 6 / 12 hours / day** to keep it current while the server runs; one server renders at a time.
+
+On the map:
+
+- **Drag** to move, **scroll** or **double-click** to zoom, and use the buttons for zoom, *show the whole map*, *places* and *biome colours*. Switch between **Overworld**, **Nether** and **The End** at the top. The Nether is drawn under its bedrock roof.
+- The bottom corner shows the **coordinates, height (Y) and biome** under the cursor.
+- **Players** are arrows pointing the way they face, updated every 5 seconds from the [Blockhost Bridge](Bedrock.md#the-blockhost-bridge) 1.2+. Click a name in the list to jump to them.
+- **Places:** villages and Nether portals come from the world's own records. Bastions, fortresses, ancient cities, trial chambers, strongholds, ocean monuments, end cities and ruined portals are found from blocks that only generate in them, and are marked *likely*: only explored chunks are seen, and a big build out of the same blocks would be labelled too. Click one in the list to jump to it.
+- White areas are chunks nobody has loaded yet. Blocks from add-ons (and blocks newer than Blockhost) are drawn grey; the page says how many.
+
+Drawing and the schedule need *Change server settings*; seeing the map needs *See servers*. Tiles are kept in `data/servers/<id>/map/` and removed with the server.
 
 ## Remote play (playit.gg)
 

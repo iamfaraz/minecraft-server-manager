@@ -35,7 +35,7 @@ Blockhost runs and manages any number of Minecraft servers, Java **and** Bedrock
 - **Armor HUD add-on:** durability, arrows and free slots next to the hotbar for every Bedrock client.
 
 ### Friends and alerts
-- **Public status page** with how-to-join steps, a **Discord chat bridge**, and a **live map** (BlueMap on Java, player positions on Bedrock). → [Sharing](docs/wiki/Sharing.md)
+- **Public status page** with how-to-join steps, a **Discord chat bridge**, and a **live map** (BlueMap on Java; on Bedrock a built-in top-down map with biomes, villages, portals and structures, and live players). → [Sharing](docs/wiki/Sharing.md)
 - **Remote play** without port forwarding through a built-in playit.gg agent.
 - **Notifications** to Discord, ntfy, webhooks and **push notifications** on your phone or computer. → [Notifications](docs/wiki/Notifications.md)
 

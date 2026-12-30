@@ -32,12 +32,26 @@ data/
     perf.json            performance history and lag incidents
     inventories/         Bedrock inventory snapshots and queued changes
     broadcaster/         MCXboxBroadcast config and login cache
+    map/                 Bedrock map tiles (<dim>/<zoom>/<x>_<z>.png) and manifest.json
   templates/<id>/        saved templates
   imports/               worlds waiting to be imported
   cache/                 downloaded server files, item icons
   runtimes/              Java runtimes and other downloaded tools
   playit/                playit agent secret
 ```
+
+## Bedrock map renderer
+
+`server/src/worldmap/` draws Bedrock worlds without native modules:
+
+1. **Snapshot** (`worldsnap.ts`, shared with backups): `save hold`, poll `save query` for the consistent file lengths, copy the LevelDB files truncated to them, `save resume`. A per-server lock keeps a backup and a render from freezing the world at once. A stopped server's files are copied as they are.
+2. **Read** (`leveldb.ts`): every `.ldb` table and `.log` is scanned; the entry with the highest sequence number wins, and deletions hide keys. Blocks are raw deflate or zlib (Mojang's fork).
+3. **Decode** (`subchunk.ts`): sub-chunk records (key tag 47, versions 8 and 9) with little-endian NBT palettes; Data3D (tag 43) for biomes.
+4. **Draw** (`render.ts`) in a child process at nice 19 (`worker.ts`): 512-block tiles, one pixel per block, with height shading, water depth and see-through plants. Colours come from `block-colors.ts`, generated from Mojang's bedrock-samples textures by `server/scripts/generate-block-colors.mjs`. Each tile also gets a data image (R = biome id, G/B = surface y + 64) for the biome and height under the cursor. Zoomed-out levels are made by halving.
+5. **Incremental:** each tile's chunks are fingerprinted; unchanged tiles (and their structure scans) are reused from the last `manifest.json`.
+6. **Places** (`structures.ts`): villages from `VILLAGE_*_INFO` records and portals from the `portals` record; other structures from signature blocks, clustered across nearby chunks.
+
+The source is described by a `WorldSource` (`types.ts`) so a Java (Anvil) reader can be added later for Vanilla servers; other Java servers use BlueMap.
 
 ## Server lifecycle
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Map as MapIcon, Navigation } from 'lucide-react';
+import { ExternalLink, Map as MapIcon, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useCan } from '../../lib/me';
@@ -7,6 +7,7 @@ import type { ServerSummary } from '../../lib/types';
 import { BridgeNotice } from '../../components/BridgeNotice';
 import { Card, EmptyState, Segmented, Spinner } from '../../components/ui';
 import { useToast } from '../../components/Toast';
+import { MARKER_COLORS, TileMap, type Biomes, type DimInfo, type MapMarker } from '../../components/TileMap';
 
 type MapStatus =
   | { kind: 'positions' }
@@ -71,38 +72,165 @@ function PositionsMap({ players }: { players: Pos[] }) {
   );
 }
 
+type RenderStatus = {
+  supported: boolean;
+  job: { state: 'idle' | 'snapshot' | 'rendering' | 'error'; done: number; total: number; error?: string };
+  renderEveryHours: number;
+  rendered: null | { at: string; durationMs: number; changedTiles: number; unknownBlocks: string[]; markers: MapMarker[]; dims: Record<string, DimInfo & { chunks: number }> };
+  biomes: Biomes;
+};
+const DIM_NUM: Record<string, string> = { overworld: '0', nether: '1', the_end: '2' };
+const SCHEDULES = [
+  { value: '0', label: 'Only when I ask' },
+  { value: '1', label: 'Every hour' },
+  { value: '3', label: 'Every 3 hours' },
+  { value: '6', label: 'Every 6 hours' },
+  { value: '12', label: 'Every 12 hours' },
+  { value: '24', label: 'Every day' },
+];
+
+function ago(iso: string): string {
+  const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(iso).toLocaleString();
+}
+
+function RenderControls({ s, st }: { s: ServerSummary; st: RenderStatus }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const can = useCan();
+  const busy = st.job.state === 'snapshot' || st.job.state === 'rendering';
+  const render = useMutation({
+    mutationFn: () => api.post<RenderStatus>(`/api/servers/${s.id}/map/render`),
+    onSuccess: (r) => qc.setQueryData(['map-render', s.id], r),
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const schedule = useMutation({
+    mutationFn: (h: number) => api.put<RenderStatus>(`/api/servers/${s.id}/map/render`, { renderEveryHours: h }),
+    onSuccess: (r) => {
+      qc.setQueryData(['map-render', s.id], r);
+      toast.success('Saved');
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const pct = st.job.total ? Math.round((st.job.done / st.job.total) * 100) : null;
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      {busy ? (
+        <span className="flex items-center gap-2 text-muted">
+          <Spinner /> {st.job.state === 'snapshot' ? 'Copying the world…' : `Drawing the map${pct !== null ? ` · ${pct}%` : '…'}`}
+        </span>
+      ) : st.rendered ? (
+        <span className="text-muted">Drawn {ago(st.rendered.at)} · took {(st.rendered.durationMs / 1000).toFixed(1)} s</span>
+      ) : null}
+      {st.job.state === 'error' && <span className="text-amber-300">Last render failed: {st.job.error}</span>}
+      {can('servers:settings') && (
+        <>
+          <button className="btn-primary btn-sm" disabled={busy || render.isPending} onClick={() => render.mutate()}>
+            <RefreshCw className="size-4" /> {st.rendered ? 'Update map' : 'Draw the map'}
+          </button>
+          <label className="flex items-center gap-2 text-muted">
+            <span className="sr-only">Redraw</span>
+            <select className="input py-1 text-sm" value={String(st.renderEveryHours)} disabled={schedule.isPending} onChange={(e) => schedule.mutate(Number(e.target.value))}>
+              {SCHEDULES.map((o) => (
+                <option key={o.value} value={o.value}>{o.value === '0' ? 'Redraw only when I ask' : `Redraw ${o.label.toLowerCase()}`}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
+
 function BedrockMap({ s }: { s: ServerSummary }) {
   const [dim, setDim] = useState('overworld');
+  const [focus, setFocus] = useState<{ x: number; z: number } | null>(null);
   const q = useQuery({ queryKey: ['map-players', s.id], queryFn: () => api.get<{ running: boolean; players: Pos[] }>(`/api/servers/${s.id}/map/players`), refetchInterval: 5000, retry: false });
+  const r = useQuery({
+    queryKey: ['map-render', s.id],
+    queryFn: () => api.get<RenderStatus>(`/api/servers/${s.id}/map/render`),
+    refetchInterval: (query) => (query.state.data && ['snapshot', 'rendering'].includes(query.state.data.job.state) ? 1500 : 30_000),
+  });
   const here = (q.data?.players ?? []).filter((p) => p.dimension === dim);
+  const st = r.data;
+  const info = st?.rendered?.dims[DIM_NUM[dim]];
+  const places = (st?.rendered?.markers ?? []).filter((m) => String(m.dim) === DIM_NUM[dim]);
   return (
     <div className="space-y-4">
       <BridgeNotice s={s} why="to show where players are" />
-      <Card title={<span className="flex items-center gap-2"><Navigation className="size-4 text-accent" /> Where players are</span>} action={<Segmented value={dim} onChange={setDim} options={DIMS} />}>
-        {q.error ? (
-          <p className="text-sm text-amber-300">{(q.error as Error).message}</p>
-        ) : !q.data ? (
-          <div className="flex justify-center py-10"><Spinner /></div>
-        ) : !q.data.running ? (
-          <EmptyState icon={MapIcon} title="The server is stopped" description="Start it to see where players are." />
-        ) : (
-          <div className="flex flex-col gap-5 lg:flex-row">
-            <PositionsMap players={here} />
-            <ul className="min-w-48 space-y-2 text-sm">
-              {q.data.players.length ? (
-                q.data.players.map((p) => (
-                  <li key={p.name} className={p.dimension === dim ? '' : 'opacity-50'}>
-                    <p className="font-medium">{p.name}</p>
-                    <p className="font-mono text-xs text-muted">{p.x}, {p.y}, {p.z} · {p.dimension.replace('_', ' ')}</p>
-                  </li>
-                ))
-              ) : (
-                <li className="text-muted">Nobody online.</li>
-              )}
-            </ul>
+      <Card title={<span className="flex items-center gap-2"><MapIcon className="size-4 text-accent" /> Map</span>} action={<Segmented value={dim} onChange={setDim} options={DIMS} />}>
+        {st && <div className="mb-3"><RenderControls s={s} st={st} /></div>}
+        <div className="flex flex-col gap-5 lg:flex-row">
+          <div className="min-w-0 flex-1">
+            {!st ? (
+              <div className="flex justify-center py-10"><Spinner /></div>
+            ) : info && st.rendered ? (
+              <TileMap base={`/api/servers/${s.id}/map/tiles/${DIM_NUM[dim]}`} version={st.rendered.at} dim={info} players={here} biomes={st.biomes} markers={places} focus={focus} />
+            ) : st.rendered ? (
+              <EmptyState icon={MapIcon} title={`Nothing in ${DIMS.find((d) => d.value === dim)?.label} yet`} description="Nobody has explored this dimension, or it changed after the last render." />
+            ) : q.data?.running && here.length ? (
+              <PositionsMap players={here} />
+            ) : (
+              <EmptyState icon={MapIcon} title="No map yet" description="Draw the map to see your world from above. Blockhost copies the world (without stopping the server) and draws it in the background; it takes a few seconds for a small world and a few minutes for a big one." />
+            )}
           </div>
-        )}
-        <p className="mt-3 text-xs text-muted">Positions update every 5 seconds. Bedrock has no map renderer that runs on the server, so terrain is not drawn.</p>
+          <div className="min-w-48 space-y-2 text-sm">
+            <p className="text-xs font-semibold tracking-wide text-muted uppercase">Online</p>
+            {q.error ? (
+              <p className="text-amber-300">{(q.error as Error).message}</p>
+            ) : !q.data ? (
+              <Spinner />
+            ) : !q.data.running ? (
+              <p className="text-muted">The server is stopped.</p>
+            ) : q.data.players.length ? (
+              <ul className="space-y-2">
+                {q.data.players.map((p) => (
+                  <li key={p.name} className={p.dimension === dim ? '' : 'opacity-50'}>
+                    <button
+                      className="text-left hover:text-accent disabled:hover:text-inherit"
+                      disabled={!info}
+                      title={info ? 'Show on the map' : undefined}
+                      onClick={() => {
+                        setDim(p.dimension);
+                        setFocus({ x: p.x, z: p.z });
+                      }}
+                    >
+                      <p className="font-medium">{p.name}</p>
+                      <p className="font-mono text-xs text-muted">{p.x}, {p.y}, {p.z} · {p.dimension.replace('_', ' ')}</p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">Nobody online.</p>
+            )}
+            {info && places.length > 0 && (
+              <>
+                <p className="pt-3 text-xs font-semibold tracking-wide text-muted uppercase">Places</p>
+                <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {places.map((m) => (
+                    <li key={`${m.kind}${m.x},${m.z}`}>
+                      <button className="flex items-start gap-2 text-left hover:text-accent" title="Show on the map" onClick={() => setFocus({ x: m.x, z: m.z })}>
+                        <span className="mt-1.5 size-2 shrink-0 rotate-45" style={{ background: MARKER_COLORS[m.kind] ?? '#e5e7eb' }} />
+                        <span>
+                          <span className={m.exact ? '' : 'italic'}>{m.label}</span>
+                          {!m.exact && <span className="text-xs text-muted"> (likely)</span>}
+                          <span className="block font-mono text-xs text-muted">{m.x}, {m.z}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-muted">
+          Players move live (every 5 seconds); the terrain is as of the last render. Villages and portals come from the world's records; other places marked “likely” are found from blocks that only generate in them, in explored chunks. {st?.rendered?.unknownBlocks.length ? `${st.rendered.unknownBlocks.length} block types the map doesn't know (from add-ons or newer than Blockhost) are drawn grey.` : ''}
+        </p>
       </Card>
     </div>
   );

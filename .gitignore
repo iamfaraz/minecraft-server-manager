@@ -9,3 +9,4 @@ addons/*/build/
 
 # Worlds exported for import
 *.mcworld
+server/scripts/.cache/

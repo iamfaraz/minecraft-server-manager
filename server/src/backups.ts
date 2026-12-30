@@ -4,7 +4,8 @@ import os from 'node:os';
 import * as tar from 'tar';
 import { bus } from './events.js';
 import { serverBackupsDir } from './store.js';
-import { exists, readJson, rmrf, slugify, writeJson, HttpError, sleep } from './util.js';
+import { exists, readJson, rmrf, slugify, writeJson, HttpError } from './util.js';
+import { copyFrozenFiles, holdBedrockSave, withWorldLock } from './worldsnap.js';
 import type { ServerInstance } from './servers/instance.js';
 import type { BackupScope, ServerRecord } from './servers/types.js';
 
@@ -74,7 +75,11 @@ export const backupFile = (id: string, backupId: string) => path.join(serverBack
  *   Java:    save-off -> save-all flush -> wait "Saved the game" -> copy -> save-on
  *   Bedrock: save hold -> poll save query until file list -> copy+truncate -> save resume
  */
-export async function createBackup(inst: ServerInstance, opts: { label?: string; scope?: BackupScope; auto?: boolean }): Promise<BackupMeta> {
+export function createBackup(inst: ServerInstance, opts: { label?: string; scope?: BackupScope; auto?: boolean }): Promise<BackupMeta> {
+  return withWorldLock(inst.rec.id, () => createBackupLocked(inst, opts));
+}
+
+async function createBackupLocked(inst: ServerInstance, opts: { label?: string; scope?: BackupScope; auto?: boolean }): Promise<BackupMeta> {
   const rec = inst.rec;
   const scope = opts.scope || 'world';
   const dir = serverBackupsDir(rec.id);
@@ -103,35 +108,11 @@ export async function createBackup(inst: ServerInstance, opts: { label?: string;
         note = 'Server did not confirm the save; backup may be slightly stale';
       }
     } else if (running && rec.edition === 'bedrock') {
-      inst.send('save hold');
-      let files: { path: string; length: number }[] | null = null;
-      for (let i = 0; i < 40 && !files; i++) {
-        await sleep(500);
-        const p = inst.waitFor((ev) => ev?.kind === 'bedrock-save-files', 1500);
-        inst.send('save query');
-        try {
-          const { ev } = await p;
-          if (ev?.kind === 'bedrock-save-files') files = ev.files;
-        } catch {
-          /* retry */
-        }
-      }
+      const files = await holdBedrockSave(inst);
       if (files) {
         // Copy exactly the bytes the server told us are consistent.
         stagingDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'mcsm-bds-'));
-        const worldsStage = path.join(stagingDir, 'worlds');
-        for (const f of files) {
-          const rel = f.path.replace(/\\/g, '/');
-          const src = (await exists(path.join(inst.root, 'worlds', rel))) ? path.join(inst.root, 'worlds', rel) : path.join(inst.root, rel);
-          const dst = path.join(worldsStage, rel);
-          await fsp.mkdir(path.dirname(dst), { recursive: true });
-          try {
-            await fsp.copyFile(src, dst);
-            await fsp.truncate(dst, f.length);
-          } catch {
-            /* file vanished between query and copy */
-          }
-        }
+        await copyFrozenFiles(inst, files, path.join(stagingDir, 'worlds'));
         worldSource = stagingDir;
       } else {
         consistent = false;
