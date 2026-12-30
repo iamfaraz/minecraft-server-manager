@@ -11,8 +11,10 @@ import { TYPE_LABEL } from '../../lib/types';
 import { WorldControls } from './WorldControls';
 import { JoinCard } from '../../components/JoinCard';
 import { BridgeNotice } from '../../components/BridgeNotice';
+import { useChartColors } from '../../lib/theme';
 
 function Chart({ data, keyName, color, unit, max }: { data: StatsSample[]; keyName: 'cpu' | 'memMb'; color: string; unit: string; max?: number }) {
+  const c = useChartColors();
   if (data.length < 2) return <div className="flex h-44 items-center justify-center text-sm text-muted">Collecting samples…</div>;
   return (
     <div className="h-44">
@@ -24,10 +26,10 @@ function Chart({ data, keyName, color, unit, max }: { data: StatsSample[]; keyNa
               <stop offset="100%" stopColor={color} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-          <XAxis dataKey="t" tickFormatter={(t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} stroke="rgba(255,255,255,0.15)" tick={{ fill: '#8b98a5', fontSize: 11 }} minTickGap={40} />
-          <YAxis domain={[0, max || 'auto']} stroke="rgba(255,255,255,0.15)" tick={{ fill: '#8b98a5', fontSize: 11 }} tickFormatter={(v) => `${v}${unit}`} width={60} />
-          <Tooltip contentStyle={{ background: '#0f141b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, fontSize: 12 }} labelFormatter={(t) => new Date(Number(t)).toLocaleTimeString()} formatter={(v: number) => [`${v}${unit}`, keyName === 'cpu' ? 'CPU' : 'Memory']} />
+          <CartesianGrid stroke={c.grid} vertical={false} />
+          <XAxis dataKey="t" tickFormatter={(t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} stroke={c.axis} tick={{ fill: c.text, fontSize: 11 }} minTickGap={40} />
+          <YAxis domain={[0, max || 'auto']} stroke={c.axis} tick={{ fill: c.text, fontSize: 11 }} tickFormatter={(v) => `${v}${unit}`} width={60} />
+          <Tooltip contentStyle={{ background: c.tipBg, border: `1px solid ${c.tipBorder}`, borderRadius: 12, fontSize: 12, color: c.ink }} labelFormatter={(t) => new Date(Number(t)).toLocaleTimeString()} formatter={(v: number) => [`${v}${unit}`, keyName === 'cpu' ? 'CPU' : 'Memory']} />
           <Area type="monotone" dataKey={keyName} stroke={color} strokeWidth={2} fill={`url(#g-${keyName})`} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>

@@ -9,7 +9,8 @@ import path from 'node:path';
 import { listAddons, listPacks } from '../addons.js';
 import { authorize, canSeeServer, type StoredToken } from '../api/tokens.js';
 import { config } from '../config.js';
-import { bridgePerf, bridgeStatus } from '../inventory/bedrock.js';
+import { bridgePerf, bridgeStatus, deviceSupport, fillMissingDevices } from '../inventory/bedrock.js';
+import { describeDevice, MEMORY_TIERS } from '../servers/device.js';
 import { HOST_MARK } from '../servers/hostlog.js';
 import type { ServerInstance } from '../servers/instance.js';
 import { issueSummary, issuesFor, matchIssues, WARNING_LINE } from '../servers/logscan.js';
@@ -204,6 +205,46 @@ const tools: Tool[] = [
     },
   },
   {
+    name: 'list_players',
+    title: 'Online players and their devices',
+    description:
+      "Who is online on a server, since when, and on Bedrock what kind of device each player uses, reported by the Blockhost Bridge 1.3+: platform (Desktop, Mobile or Console), input (touch, controller, keyboard and mouse...), Bedrock's memory tier (Super low to Super high), the furthest render distance the device allows and the graphics mode. Useful when one player lags: a low memory tier or a small max render distance points at a weak device rather than the server. Bedrock does not expose the device model or hardware specs. Java servers report no device information. IP addresses are not included.",
+    inputSchema: obj({ ...SERVER_ARG }, ['server']),
+    async run(a, ctx) {
+      const i = server(ctx, a.server, 'players:read');
+      await fillMissingDevices(i);
+      const support = deviceSupport(i);
+      const notes: Record<string, string> = {
+        java: "Java servers do not report anything about a player's device.",
+        outdated: "The Blockhost Bridge on this server is older than 1.3, so devices are not reported. Update it from the server's Overview page in Blockhost, then restart the server.",
+        'no-bridge': 'The Blockhost Bridge has not reported in on this server, so devices are not known. Install or update it from the Overview page.',
+        stopped: `${i.rec.name} is ${i.state}.`,
+      };
+      const now = Date.now();
+      return {
+        server: i.rec.name,
+        edition: i.rec.edition,
+        online: [...i.players.values()].map((p) => ({
+          name: p.name,
+          onlineMinutes: Math.round((now - new Date(p.joinedAt).getTime()) / 60000),
+          ...(p.device
+            ? {
+                device: {
+                  summary: describeDevice(p.device),
+                  platform: p.device.platform ?? null,
+                  inputMode: p.device.inputMode ?? null,
+                  memoryTier: p.device.memoryTier !== undefined ? MEMORY_TIERS[p.device.memoryTier] : null,
+                  maxRenderDistanceChunks: p.device.maxRenderDistance ?? null,
+                  graphicsMode: p.device.graphicsMode ?? null,
+                },
+              }
+            : {}),
+        })),
+        ...(notes[support] ? { note: notes[support] } : {}),
+      };
+    },
+  },
+  {
     name: 'get_logs',
     title: 'Console logs',
     description:
@@ -342,7 +383,7 @@ const prompts: PromptDef[] = [
 1. get_tick_health: is the tick rate below 20 / tick time over 50 ms, and when were the stalls?
 2. get_thread_cpu while it lags: is the main thread saturating one core (tick-bound) or is something else busy?
 3. get_server_stats and get_system: CPU, memory against the heap limit or host RAM, other servers competing.
-4. On Bedrock, get_entity_counts: crowded areas, item piles, farms near players.
+4. On Bedrock, get_entity_counts: crowded areas, item piles, farms near players. If only some players lag, list_players: a Mobile device, low memory tier or small max render distance points at the device, not the server.
 5. get_logs with filter "issues", then "warnings": lag warnings, errors, script errors, out of memory, world compaction.
 6. get_server_settings, list_addons and (Java) get_config_files: view/simulation/tick distance, max-threads, heap, flags, heavy add-ons.
 Separate what the data shows from what you suspect. Then list concrete changes, most impactful first, with the exact setting and value, and what each costs players (e.g. a shorter view distance). Do not change anything until the user agrees. If they do and the access token allows it, apply settings with update_server_properties (take a create_backup first) and restart_server when no one is playing, then measure again.`,
@@ -353,5 +394,5 @@ export const mcpTools = tools;
 export const mcpPrompts = prompts;
 
 export const MCP_INSTRUCTIONS = `Blockhost manages Minecraft Java and Bedrock servers. Use these tools to monitor servers and find what to optimize. Tools that change things (start_server, stop_server, restart_server, run_command, update_server_properties, create_backup, manage_player, install_bedrock_bridge) are listed only when the access token allows them; ask the user before using them, since restarts and some commands disconnect players.
-Start with list_servers for ids. For lag: get_tick_health (TPS / tick time; Bedrock uses the Blockhost Bridge script since Bedrock has no tps command), get_thread_cpu (is the main thread saturated?), get_server_stats, get_logs (filter "issues"), get_entity_counts (Bedrock), get_server_settings, list_addons, get_config_files (Java), get_system.
+Start with list_servers for ids. For lag: get_tick_health (TPS / tick time; Bedrock uses the Blockhost Bridge script since Bedrock has no tps command), get_thread_cpu (is the main thread saturated?), get_server_stats, get_logs (filter "issues"), get_entity_counts (Bedrock), get_server_settings, list_addons, get_config_files (Java), get_system. When only one player lags on Bedrock, list_players shows their device (platform, input, memory tier, max render distance).
 CPU figures are percent of one core. A tick budget is 50 ms (20 TPS). Measure while the problem is happening: history only covers the last 15 minutes.`;

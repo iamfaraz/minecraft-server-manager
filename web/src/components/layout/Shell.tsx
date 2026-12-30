@@ -6,6 +6,7 @@ import { useServers } from '../../hooks/useServers';
 import { api } from '../../lib/api';
 import { StatusDot } from '../ui';
 import { DownloadsButton } from '../DownloadsPanel';
+import { ThemeButton } from '../ThemePicker';
 import { useCan, useMe } from '../../lib/me';
 
 export function Logo({ compact }: { compact?: boolean }) {
@@ -125,9 +126,12 @@ export function Shell({ user, onLogout }: { user: string; onLogout: () => void }
             <span className="block text-[11px] text-muted">{me.owner ? 'Owner' : me.role[0].toUpperCase() + me.role.slice(1)}</span>
           </span>
         </NavLink>
-        <button className="btn-ghost btn-sm" onClick={logout} title="Sign out">
-          <LogOut className="size-4" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <ThemeButton />
+          <button className="btn-ghost btn-sm" onClick={logout} title="Sign out">
+            <LogOut className="size-4" />
+          </button>
+        </div>
       </div>
     </aside>
   );
@@ -137,7 +141,7 @@ export function Shell({ user, onLogout }: { user: string; onLogout: () => void }
       <div className="hidden lg:block">{sidebar}</div>
       {open && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
+          <div className="absolute inset-0 bg-[#000]/60" onClick={() => setOpen(false)} />
           <div className="relative">{sidebar}</div>
         </div>
       )}

@@ -9,12 +9,134 @@
   --color-line: rgba(255, 255, 255, 0.07);
   --color-accent: #34d399;
   --color-accent-dim: #10b981;
+  /* Text on an accent-coloured background, and the accent when hovered. */
+  --color-accent-ink: #022c22;
+  --color-accent-hover: #6ee7b7;
   --color-ink: #e6edf3;
   --color-muted: #8b98a5;
 }
 
+/*
+ * Themes. Dark is the default above; each theme below overrides the colour variables. Pages are written for dark
+ * surfaces, so the light themes also swap translucent white overlays for dark ones (--color-white / --color-black)
+ * and turn the pale text shades (emerald-300, rose-200…) into darker ones that read on a light background.
+ * Places that need real white or black (switch knobs, the Minecraft inventory) use literal colours instead.
+ */
 :root {
   color-scheme: dark;
+  --glow-1: rgba(52, 211, 153, 0.10);
+  --glow-2: rgba(99, 102, 241, 0.08);
+  --scroll: rgba(255, 255, 255, 0.12);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px -20px rgba(0, 0, 0, 0.6);
+  --chart-grid: rgba(255, 255, 255, 0.05);
+  --chart-axis: rgba(255, 255, 255, 0.15);
+  --chart-tip-border: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="ocean"] {
+  --color-bg: #07111f;
+  --color-panel: #0b1828;
+  --color-panel-2: #0f2034;
+  --color-line: rgba(148, 197, 255, 0.10);
+  --color-accent: #38bdf8;
+  --color-accent-dim: #0ea5e9;
+  --color-accent-ink: #082f49;
+  --color-accent-hover: #7dd3fc;
+  --color-ink: #e3eef9;
+  --color-muted: #8aa1b8;
+  --glow-1: rgba(56, 189, 248, 0.12);
+  --glow-2: rgba(45, 212, 191, 0.07);
+}
+
+[data-theme="amethyst"] {
+  --color-bg: #0f0a1a;
+  --color-panel: #160f24;
+  --color-panel-2: #1d1430;
+  --color-line: rgba(216, 180, 254, 0.10);
+  --color-accent: #c084fc;
+  --color-accent-dim: #a855f7;
+  --color-accent-ink: #2e1065;
+  --color-accent-hover: #d8b4fe;
+  --color-ink: #efe7fb;
+  --color-muted: #a596bd;
+  --glow-1: rgba(192, 132, 252, 0.12);
+  --glow-2: rgba(236, 72, 153, 0.07);
+}
+
+[data-theme="nether"] {
+  --color-bg: #140a08;
+  --color-panel: #1c0e0b;
+  --color-panel-2: #24120d;
+  --color-line: rgba(253, 186, 116, 0.10);
+  --color-accent: #fb923c;
+  --color-accent-dim: #f97316;
+  --color-accent-ink: #431407;
+  --color-accent-hover: #fdba74;
+  --color-ink: #f7e9e3;
+  --color-muted: #b39a90;
+  --glow-1: rgba(251, 146, 60, 0.12);
+  --glow-2: rgba(220, 38, 38, 0.10);
+}
+
+[data-theme="light"],
+[data-theme="sakura"] {
+  color-scheme: light;
+  --color-bg: #f4f6f9;
+  --color-panel: #ffffff;
+  --color-panel-2: #eef2f6;
+  --color-line: rgba(15, 23, 42, 0.10);
+  --color-accent: #059669;
+  --color-accent-dim: #047857;
+  --color-accent-ink: #ffffff;
+  --color-accent-hover: #047857;
+  --color-ink: #0f172a;
+  --color-muted: #5b6675;
+  --glow-1: rgba(16, 185, 129, 0.10);
+  --glow-2: rgba(99, 102, 241, 0.07);
+  --scroll: rgba(15, 23, 42, 0.18);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 10px 30px -22px rgba(15, 23, 42, 0.35);
+  --chart-grid: rgba(15, 23, 42, 0.07);
+  --chart-axis: rgba(15, 23, 42, 0.25);
+  --chart-tip-border: rgba(15, 23, 42, 0.12);
+  /* Overlays: "white/5" becomes a light grey tint, "black/30" a pale fill. */
+  --color-white: #0f172a;
+  --color-black: #cbd5e1;
+  /* Pale text shades become dark ones. */
+  --color-emerald-100: #064e3b;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-rose-100: #881337;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+  --color-violet-100: #4c1d95;
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-orange-300: #c2410c;
+  --color-indigo-300: #4338ca;
+  --color-fuchsia-300: #a21caf;
+  --color-slate-300: #334155;
+}
+
+[data-theme="sakura"] {
+  --color-bg: #fdf6f8;
+  --color-panel-2: #fbeef2;
+  --color-line: rgba(131, 24, 67, 0.12);
+  --color-accent: #db2777;
+  --color-accent-dim: #be185d;
+  --color-accent-hover: #be185d;
+  --color-ink: #2a1320;
+  --color-muted: #7a5b69;
+  --glow-1: rgba(236, 72, 153, 0.12);
+  --glow-2: rgba(251, 146, 60, 0.08);
 }
 
 html, body, #root {
@@ -29,23 +151,23 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   background-image:
-    radial-gradient(900px 500px at 15% -10%, rgba(52, 211, 153, 0.10), transparent 60%),
-    radial-gradient(700px 400px at 100% 0%, rgba(99, 102, 241, 0.08), transparent 60%);
+    radial-gradient(900px 500px at 15% -10%, var(--glow-1), transparent 60%),
+    radial-gradient(700px 400px at 100% 0%, var(--glow-2), transparent 60%);
   background-attachment: fixed;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }
 
 @layer components {
   .card {
     @apply rounded-2xl border border-line bg-panel/80 backdrop-blur-sm;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px -20px rgba(0, 0, 0, 0.6);
+    box-shadow: var(--card-shadow);
   }
   .card-hover {
     @apply transition-colors hover:border-white/15 hover:bg-panel-2/80;
@@ -60,7 +182,8 @@ body {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition select-none whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply bg-accent text-emerald-950 hover:bg-emerald-300 active:bg-emerald-400 shadow-[0_0_0_1px_rgba(52,211,153,0.4),0_8px_24px_-12px_rgba(52,211,153,0.6)];
+    @apply bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-dim;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 40%, transparent), 0 8px 24px -12px color-mix(in oklab, var(--color-accent) 60%, transparent);
   }
   .btn-secondary {
     @apply border border-line bg-white/[0.04] text-ink hover:bg-white/[0.08];

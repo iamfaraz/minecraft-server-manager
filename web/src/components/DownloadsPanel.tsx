@@ -159,7 +159,7 @@ export function DownloadsButton({ className }: { className?: string }) {
     <div className={clsx('relative', className)} ref={ref}>
       <button className="btn-ghost btn-sm relative" title="Downloads" onClick={toggle}>
         {d.active > 0 ? <Loader2 className="size-4 animate-spin text-accent" /> : <Download className="size-4" />}
-        {d.active > 0 && <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-emerald-950">{d.active}</span>}
+        {d.active > 0 && <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-ink">{d.active}</span>}
       </button>
       {open && createPortal(
         <div

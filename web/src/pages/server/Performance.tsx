@@ -9,6 +9,7 @@ import { Card, EmptyState, Segmented, Spinner, Stat } from '../../components/ui'
 import { BridgeNotice } from '../../components/BridgeNotice';
 import { WorldTools } from '../../components/WorldTools';
 import { useToast } from '../../components/Toast';
+import { useChartColors } from '../../lib/theme';
 
 type Range = '1h' | '6h' | '24h' | '7d';
 
@@ -79,8 +80,6 @@ interface ThreadSample {
   busiest: { tid: number; name: string; cpu: number }[];
 }
 
-const AXIS = { stroke: 'rgba(255,255,255,0.15)', tick: { fill: '#8b98a5', fontSize: 11 } };
-const TIP = { contentStyle: { background: '#0f141b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, fontSize: 12 } };
 const clean = (t: string) => t.replace(/^minecraft:/, '').replace(/_v2$/, '').replace(/_/g, ' ');
 
 function timeFmt(range: Range) {
@@ -89,6 +88,9 @@ function timeFmt(range: Range) {
 
 function LineCard({ title, data, range, lines, yDomain, refY, refLabel, unit }: { title: string; data: PerfSample[]; range: Range; lines: { key: keyof PerfSample; name: string; color: string }[]; yDomain?: [number, number | 'auto']; refY?: number; refLabel?: string; unit: string }) {
   const has = data.some((d) => lines.some((l) => typeof d[l.key] === 'number'));
+  const c = useChartColors();
+  const AXIS = { stroke: c.axis, tick: { fill: c.text, fontSize: 11 } };
+  const TIP = { contentStyle: { background: c.tipBg, border: `1px solid ${c.tipBorder}`, borderRadius: 12, fontSize: 12, color: c.ink } };
   return (
     <Card title={title}>
       {!has ? (
@@ -97,7 +99,7 @@ function LineCard({ title, data, range, lines, yDomain, refY, refLabel, unit }: 
         <div className="h-44">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
-              <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+              <CartesianGrid stroke={c.grid} vertical={false} />
               <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} scale="time" tickFormatter={timeFmt(range)} minTickGap={50} {...AXIS} />
               <YAxis domain={yDomain ?? [0, 'auto']} tickFormatter={(v) => `${v}${unit}`} width={60} {...AXIS} />
               <Tooltip {...TIP} labelFormatter={(t) => new Date(Number(t)).toLocaleString()} formatter={(v: number, n: string) => [`${v}${unit}`, n]} />

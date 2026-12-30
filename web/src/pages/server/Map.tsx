@@ -139,7 +139,7 @@ function JavaMap({ s, st }: { s: ServerSummary; st: Extract<MapStatus, { kind: '
       ) : !st.configured ? (
         <EmptyState icon={MapIcon} title="BlueMap is setting up" description="It writes its settings on the first start. If the server was running when BlueMap was installed, restart it." />
       ) : (
-        <iframe title="BlueMap" src={url} className="h-[70vh] w-full rounded-b-2xl border-0 bg-black" />
+        <iframe title="BlueMap" src={url} className="h-[70vh] w-full rounded-b-2xl border-0 bg-[#000]" />
       )}
     </Card>
   );

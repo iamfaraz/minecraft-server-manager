@@ -44,7 +44,7 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
         {description && <span className="block text-xs text-muted">{description}</span>}
       </span>
       <span className={clsx('relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition', checked ? 'bg-accent' : 'bg-white/15')}>
-        <span className={clsx('inline-block size-5 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-5.5' : 'translate-x-0.5')} />
+        <span className={clsx('inline-block size-5 rounded-full bg-[#fff] shadow transition-transform', checked ? 'translate-x-5.5' : 'translate-x-0.5')} />
       </span>
     </button>
   );
@@ -59,7 +59,7 @@ export function Modal({ open, onClose, title, children, footer, wide, xwide }: {
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#000]/60 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={clsx('card fade-up w-full', xwide ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg')}>
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h3 className="text-base font-semibold tracking-tight">{title}</h3>
@@ -203,7 +203,7 @@ export function ConfirmModal({ open, onClose, onConfirm, title, body, confirmLab
 export function MiniSwitch({ on, busy, onChange, title }: { on: boolean; busy?: boolean; onChange: (v: boolean) => void; title?: string }) {
   return (
     <button type="button" title={title} disabled={busy} onClick={() => onChange(!on)} className={clsx('relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition disabled:opacity-60', on ? 'bg-accent' : 'bg-white/15')} aria-pressed={on}>
-      <span className={clsx('inline-block size-4.5 rounded-full bg-white shadow transition-transform', on ? 'translate-x-5' : 'translate-x-0.5')} />
+      <span className={clsx('inline-block size-4.5 rounded-full bg-[#fff] shadow transition-transform', on ? 'translate-x-5' : 'translate-x-0.5')} />
     </button>
   );
 }

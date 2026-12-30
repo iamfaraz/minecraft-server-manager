@@ -9,10 +9,12 @@ import { TYPE_LABEL, type ServerSummary, type SystemInfo } from '../lib/types';
 import { EditionBadge, EmptyState, ProgressBar, Stat, StatusPill } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { useServerStart } from '../components/PortConflict';
+import { useChartColors } from '../lib/theme';
 
 function Sparkline({ id }: { id: string }) {
   const { data } = useQuery({ queryKey: ['stats', id], queryFn: () => api.get<{ samples: { t: number; cpu: number }[] }>(`/api/servers/${id}/stats`), refetchInterval: 10_000 });
   const samples = data?.samples.slice(-40) || [];
+  const { accent } = useChartColors();
   if (samples.length < 2) return <div className="h-10" />;
   return (
     <div className="h-10">
@@ -20,11 +22,11 @@ function Sparkline({ id }: { id: string }) {
         <AreaChart data={samples} margin={{ top: 2, bottom: 0, left: 0, right: 0 }}>
           <defs>
             <linearGradient id={`sg-${id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#34d399" stopOpacity={0.5} />
-              <stop offset="100%" stopColor="#34d399" stopOpacity={0} />
+              <stop offset="0%" stopColor={accent} stopOpacity={0.5} />
+              <stop offset="100%" stopColor={accent} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <Area type="monotone" dataKey="cpu" stroke="#34d399" strokeWidth={1.5} fill={`url(#sg-${id})`} isAnimationActive={false} />
+          <Area type="monotone" dataKey="cpu" stroke={accent} strokeWidth={1.5} fill={`url(#sg-${id})`} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
