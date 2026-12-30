@@ -6,6 +6,7 @@ import { copy } from '../lib/format';
 import { useMe } from '../lib/me';
 import { Card, Field, Modal, Spinner } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { AppearanceCard } from '../components/ThemePicker';
 
 /** The signed-in person's own password and two-factor settings: every account has this page. */
 export function Account() {
@@ -138,6 +139,7 @@ export function Account() {
           )}
         </Card>
       </div>
+      <AppearanceCard />
       <Modal open={!!recovery} onClose={() => setRecovery(null)} title="Recovery codes" footer={<button className="btn-primary" onClick={() => setRecovery(null)}>I have saved them</button>}>
         <div className="space-y-3 text-sm">
           <p className="text-muted">Each code works once if you lose access to your authenticator. Store them somewhere safe; they are not shown again.</p>

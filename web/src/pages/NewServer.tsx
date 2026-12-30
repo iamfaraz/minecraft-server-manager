@@ -299,7 +299,7 @@ export function NewServer() {
               onClick={() => i < step && setStep(i as Step)}
               className={clsx('flex items-center gap-2 rounded-full border px-3 py-1.5 transition', i === step ? 'border-accent/40 bg-accent/10 text-ink' : i < step ? 'border-line text-muted hover:text-ink' : 'border-line text-muted/60')}
             >
-              <span className={clsx('flex size-5 items-center justify-center rounded-full text-[11px] font-semibold', i < step ? 'bg-accent text-emerald-950' : i === step ? 'bg-white/15' : 'bg-white/5')}>{i < step ? <Check className="size-3" /> : i + 1}</span>
+              <span className={clsx('flex size-5 items-center justify-center rounded-full text-[11px] font-semibold', i < step ? 'bg-accent text-accent-ink' : i === step ? 'bg-white/15' : 'bg-white/5')}>{i < step ? <Check className="size-3" /> : i + 1}</span>
               {label}
             </button>
             {i < steps.length - 1 && <span className="h-px w-6 bg-line" />}
@@ -321,7 +321,7 @@ export function NewServer() {
                 className={clsx('card card-hover relative flex flex-col items-start gap-1.5 p-4 text-left transition', isPack && 'border-accent/50 bg-accent/[0.06] ring-2 ring-accent/20')}
               >
                 {isPack && (
-                  <span className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-accent text-emerald-950">
+                  <span className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-accent text-accent-ink">
                     <Check className="size-3" />
                   </span>
                 )}
@@ -697,7 +697,7 @@ function TypeCard({ type, selected, onClick, disabled, note }: { type: ServerTyp
       className={clsx('card card-hover relative flex flex-col items-start gap-1.5 p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50', selected && 'border-accent/50 bg-accent/[0.06] ring-2 ring-accent/20')}
     >
       {selected && (
-        <span className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-accent text-emerald-950">
+        <span className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-accent text-accent-ink">
           <Check className="size-3" />
         </span>
       )}

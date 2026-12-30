@@ -1,3 +1,4 @@
+import type { PlayerDevice } from './device.js';
 export type Edition = 'java' | 'bedrock';
 export type JavaType = 'VANILLA' | 'PAPER' | 'PURPUR' | 'FABRIC' | 'QUILT' | 'FORGE' | 'NEOFORGE';
 export type ServerType = JavaType | 'BEDROCK';
@@ -93,6 +94,8 @@ export interface OnlinePlayer {
   id?: string; // uuid or xuid
   ip?: string;
   joinedAt: string;
+  /** Bedrock, through the Blockhost Bridge 1.3+: what kind of device the player is on. */
+  device?: PlayerDevice;
 }
 
 export interface StatsSample {

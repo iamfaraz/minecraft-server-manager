@@ -16,6 +16,7 @@ import { exists, readJson, rmrf, uid, writeJson, HttpError, PropertiesFile } fro
 import { setPackActive } from '../addons.js';
 import type { ServerInstance } from '../servers/instance.js';
 import { applyOp, emptyInventory, type InvOp, type PlayerInventory } from './model.js';
+import { cleanDevice } from '../servers/device.js';
 
 const PACK_DIR = 'Blockhost Bridge';
 const RPC_TIMEOUT_MS = 5000;
@@ -87,7 +88,18 @@ export function init(find: (id: string) => ServerInstance | undefined): void {
       c.version = Number(event.version) || 1;
     } else if (event.event === 'lag' && Number(event.ms) > 0) inst.ticks.addLag({ t: Date.now(), msBehind: Number(event.ms), ticksBehind: Math.round(Number(event.ms) / 50), source: 'bridge', players: Number(event.players) || 0 });
     else if (event.event === 'snapshot' && event.inventory?.player) saveSnapshot(inst, event.inventory).catch(() => {});
-    else if (event.event === 'spawn' && event.player) flushQueue(inst, event.player).catch(() => {});
+    else if (event.event === 'spawn' && event.player) {
+      flushQueue(inst, event.player).catch(() => {});
+      const device = cleanDevice(event.device);
+      // The join line can arrive just after the script's spawn event; try again shortly if the player is not listed yet.
+      if (device) {
+        inst.setDevice(String(event.player), device);
+        setTimeout(() => inst.setDevice(String(event.player), device), 1500);
+      }
+    } else if (event.event === 'device' && event.player) {
+      const device = cleanDevice(event.device);
+      if (device) inst.setDevice(String(event.player), device);
+    }
   });
   // A stopped server has no bridge; anything still waiting for it will not get an answer.
   bus.on('event', (ev: any) => {
@@ -147,6 +159,50 @@ export async function bridgePlayers(inst: ServerInstance): Promise<{ name: strin
   const res = await rpc(inst, { op: 'players' });
   if (!res?.ok) throw new HttpError(409, res?.error === 'Unknown operation players' ? 'The Blockhost Bridge on this server is too old to show player positions. Update it, then restart the server.' : res?.error || 'The bridge could not answer');
   return res.players ?? [];
+}
+
+/**
+ * Whether device info can be shown: 'java' (never: the Java server logs nothing about clients), 'stopped', 'no-bridge'
+ * (the bridge has not reported in), 'outdated' (bridge older than 1.3) or 'ok'.
+ */
+export type DeviceSupport = 'java' | 'stopped' | 'no-bridge' | 'outdated' | 'ok';
+export function deviceSupport(inst: ServerInstance): DeviceSupport {
+  if (inst.rec.edition === 'java') return 'java';
+  if (inst.state !== 'running') return 'stopped';
+  const c = channel(inst.id);
+  if (!c.ready) return 'no-bridge';
+  return c.version >= 4 ? 'ok' : 'outdated';
+}
+
+const lastRefresh = new Map<string, number>();
+
+/** Fill in devices Blockhost missed (at most every 30 s per server); never throws. */
+export async function fillMissingDevices(inst: ServerInstance): Promise<void> {
+  if (deviceSupport(inst) !== 'ok' || ![...inst.players.values()].some((p) => !p.device)) return;
+  const last = lastRefresh.get(inst.id) ?? 0;
+  if (Date.now() - last < 30_000) return;
+  lastRefresh.set(inst.id, Date.now());
+  await refreshDevices(inst).catch(() => {});
+}
+
+/** True when the bridge on this server can report devices (bridge 1.3+). */
+export function bridgeHasDevices(inst: ServerInstance): boolean {
+  const c = channel(inst.id);
+  return inst.state === 'running' && c.ready && c.version >= 4;
+}
+
+/**
+ * Ask the bridge for every online player's device and record it (bridge 1.3+). Used when Blockhost missed the join,
+ * for example after Blockhost itself restarted.
+ */
+export async function refreshDevices(inst: ServerInstance): Promise<void> {
+  if (!bridgeHasDevices(inst)) return;
+  const res = await rpc(inst, { op: 'devices' });
+  if (!res?.ok) return;
+  for (const p of res.players ?? []) {
+    const device = cleanDevice(p?.device);
+    if (p?.name && device) inst.setDevice(String(p.name), device);
+  }
 }
 
 async function bundledVersion(): Promise<number[] | null> {

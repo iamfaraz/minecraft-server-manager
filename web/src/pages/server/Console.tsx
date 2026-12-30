@@ -187,7 +187,7 @@ export function Console({ s }: { s: ServerSummary }) {
           <Eraser className="size-3.5" /> Clear
         </button>
       </div>
-      <div ref={host} className="h-[60vh] min-h-[360px] bg-bg" onClick={() => inputRef.current?.focus()} />
+      <div ref={host} className="h-[60vh] min-h-[360px] bg-[#0a0d12]" onClick={() => inputRef.current?.focus()} />
       <div className="relative flex items-center gap-2 border-t border-line bg-black/30 px-3 py-2">
         {(open || showUsage) && (
           <div className="absolute right-0 bottom-full left-0 z-10 border-t border-line bg-panel/95 shadow-[0_-12px_30px_-12px_rgba(0,0,0,0.7)] backdrop-blur">

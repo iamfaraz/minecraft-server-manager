@@ -8,6 +8,9 @@
 //   BHEVT 0 1/2 {"event":"snapshot","inventory":{...}}        a player's inventory as they leave, and every few minutes
 //   BHEVT 0 1/1 {"event":"lag","ms":2300,...}                 when one tick took over a second (the server stalled)
 // `{"op":"players"}` (bridge 1.2) answers with every player's position for the live map.
+// Bridge 1.3 adds each player's device (`{"op":"devices"}`, and a `device` event on join and when their input changes):
+// platform type, memory tier, max render distance, graphics mode and input mode. Bedrock does not expose the device
+// model or its hardware, only these.
 // It also times every tick, so `{"op":"perf"}` (no player needed) answers with the real tick rate and entity counts:
 // Bedrock has no tps command, and scripts run on the same main thread as the game, so a slow tick shows up here.
 // The manager needs `content-log-console-output-enabled=true` to see any of this; it sets that when installing.
@@ -108,6 +111,28 @@ const OPS = {
   },
 };
 
+/* ---------------- device info (bridge 1.3) ---------------- */
+
+/** What Bedrock tells scripts about a player's device. Each field is read on its own so one missing value does not hide the rest. */
+function deviceOf(player) {
+  const d = {};
+  const read = (key, fn) => {
+    try {
+      const v = fn();
+      if (v !== undefined && v !== null) d[key] = v;
+    } catch {
+      /* not available for this player */
+    }
+  };
+  read('platform', () => player.clientSystemInfo.platformType);
+  read('memoryTier', () => player.clientSystemInfo.memoryTier);
+  read('maxRenderDistance', () => player.clientSystemInfo.maxRenderDistance);
+  read('graphicsMode', () => player.graphicsMode);
+  read('inputMode', () => player.inputInfo.lastInputModeUsed);
+  read('touchOnlyAffectsHotbar', () => player.inputInfo.touchOnlyAffectsHotbar);
+  return d;
+}
+
 /* ---------------- tick timing ---------------- */
 
 // Wall-clock gap between consecutive ticks, for the last minute at 20 TPS. A healthy tick is 50 ms apart.
@@ -200,6 +225,7 @@ const GLOBAL_OPS = {
       return { name: p.name, dimension: p.dimension.id.replace('minecraft:', ''), x: Math.round(l.x), y: Math.round(l.y), z: Math.round(l.z), yaw: Math.round(p.getRotation().y) };
     }),
   }),
+  devices: () => ({ players: world.getAllPlayers().map((p) => ({ name: p.name, device: deviceOf(p) })) }),
   perf: (r) => ({
     tick: { last1s: tickWindow(20), last10s: tickWindow(200), last60s: tickWindow(GAPS), currentTick: system.currentTick },
     entities: r.entities === false ? null : entityReport(Math.max(8, Math.min(Number(r.radius) || 64, 128))),
@@ -238,7 +264,17 @@ const snapshot = (player) => {
 };
 world.beforeEvents.playerLeave.subscribe((event) => snapshot(event.player));
 world.afterEvents.playerSpawn.subscribe((event) => {
-  if (event.initialSpawn) send('BHEVT', '0', { event: 'spawn', player: event.player.name });
+  if (event.initialSpawn) send('BHEVT', '0', { event: 'spawn', player: event.player.name, device: deviceOf(event.player) });
+});
+world.afterEvents.playerInputModeChange.subscribe((event) => {
+  // Wait a tick so the player's input info already shows the new mode.
+  system.run(() => {
+    try {
+      send('BHEVT', '0', { event: 'device', player: event.player.name, device: deviceOf(event.player) });
+    } catch {
+      /* player left */
+    }
+  });
 });
 system.runInterval(() => world.getAllPlayers().forEach(snapshot), 6000);
-system.run(() => send('BHEVT', '0', { event: 'ready', version: 3 }));
+system.run(() => send('BHEVT', '0', { event: 'ready', version: 4 }));

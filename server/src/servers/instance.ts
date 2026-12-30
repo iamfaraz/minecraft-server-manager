@@ -19,6 +19,7 @@ import { ensureJava } from '../versions/runtime.js';
 import { TickTracker } from './ticks.js';
 import { javaMajorFor, syncJavaProperties, geyserEnv } from '../install/java.js';
 import { syncBedrockProperties, resolveAdvertiseIp } from '../install/bedrock.js';
+import type { PlayerDevice } from './device.js';
 
 const LOG_RING = 1000;
 /** Output of the Blockhost Bridge script (see addons/blockhost-bridge), and Bedrock's acknowledgement of our requests to it. */
@@ -39,6 +40,8 @@ export interface SeenPlayer {
   id?: string;
   ip?: string;
   lastSeen: string;
+  /** The device they were last on (Bedrock, Bridge 1.3+). */
+  device?: PlayerDevice;
 }
 
 function aikarFlags(xmxMb: number): string[] {
@@ -519,7 +522,7 @@ export class ServerInstance extends EventEmitter {
         const seen = this.seen.get(key);
         if (!p.id && seen?.id) p.id = seen.id;
         this.players.set(key, p);
-        this.seen.set(key, { name: ev.name, id: p.id ?? seen?.id, ip: p.ip ?? seen?.ip, lastSeen: new Date().toISOString() });
+        this.seen.set(key, { name: ev.name, id: p.id ?? seen?.id, ip: p.ip ?? seen?.ip, lastSeen: new Date().toISOString(), device: p.device ?? seen?.device });
         this.persistSeen();
         this.emitPlayers();
         this.enforceBlock(ev.name, p.id);
@@ -555,6 +558,20 @@ export class ServerInstance extends EventEmitter {
     };
     setTimeout(kick, 800);
     setTimeout(kick, 6000);
+  }
+
+  /** Record what device an online player is on (reported by the Blockhost Bridge). */
+  setDevice(name: string, device: PlayerDevice): void {
+    const key = name.toLowerCase();
+    const p = this.players.get(key);
+    if (!p) return;
+    const same = p.device && JSON.stringify({ ...p.device, at: 0 }) === JSON.stringify({ ...device, at: 0 });
+    p.device = device;
+    const seen = this.seen.get(key);
+    if (seen) seen.device = device;
+    if (same) return;
+    this.persistSeen();
+    this.emitPlayers();
   }
 
   private emitPlayers() {

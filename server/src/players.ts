@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fetchJson, readJson, writeJson, PropertiesFile, bad, HttpError } from './util.js';
 import type { ServerInstance } from './servers/instance.js';
+import type { PlayerDevice } from './servers/device.js';
+import { deviceSupport, fillMissingDevices, type DeviceSupport } from './inventory/bedrock.js';
 
 export interface ListedPlayer {
   name: string;
@@ -24,6 +26,8 @@ export interface RosterEntry {
   opLevel?: number;
   blocked: boolean;
   blockReason?: string;
+  /** Bedrock: the device they are on now, or were on last time (see `online`). */
+  device?: PlayerDevice;
 }
 
 export interface PlayersView {
@@ -31,7 +35,9 @@ export interface PlayersView {
   roster: RosterEntry[];
   permissionLevels: string[];
   defaultPermission: string | null;
-  online: { name: string; id?: string; ip?: string; joinedAt: string }[];
+  online: { name: string; id?: string; ip?: string; joinedAt: string; device?: PlayerDevice }[];
+  /** Whether device info can be shown for this server, and if not, why. */
+  devices: DeviceSupport;
   whitelist: ListedPlayer[];
   whitelistEnabled: boolean;
   ops: ListedPlayer[];
@@ -91,12 +97,14 @@ function buildRoster(
     const e = get(s.name, s.id);
     e.lastSeen = s.lastSeen;
     e.ip = s.ip;
+    if (s.device) e.device = s.device;
   }
   for (const p of inst.players.values()) {
     const e = get(p.name, p.id);
     e.online = true;
     e.joinedAt = p.joinedAt;
     e.ip = p.ip ?? e.ip;
+    if (p.device) e.device = p.device;
   }
   for (const w of lists.whitelist) if (w.name) get(w.name, w.id).allowlisted = true;
   for (const o of lists.ops) {
@@ -144,12 +152,14 @@ export async function getPlayers(inst: ServerInstance): Promise<PlayersView> {
       permissionLevels: ['player', 'operator'],
       defaultPermission: null,
       online: [...inst.players.values()],
+      devices: 'java',
       ...lists,
       whitelistEnabled: props.get('white-list') === 'true',
       seen,
       running: inst.state === 'running',
     };
   }
+  await fillMissingDevices(inst);
   const al = await readJson<any[]>(path.join(root, 'allowlist.json'), []);
   const perms = await readJson<any[]>(path.join(root, 'permissions.json'), []);
   const nameOfAny = (id?: string) => (id ? [...inst.seen.values()].find((x) => x.id === id)?.name : undefined) || nameOf(id);
@@ -164,6 +174,7 @@ export async function getPlayers(inst: ServerInstance): Promise<PlayersView> {
     permissionLevels: ['visitor', 'member', 'operator'],
     defaultPermission: props.get('default-player-permission-level') || 'member',
     online: [...inst.players.values()],
+    devices: deviceSupport(inst),
     ...lists,
     whitelistEnabled: props.get('allow-list') === 'true',
     seen,

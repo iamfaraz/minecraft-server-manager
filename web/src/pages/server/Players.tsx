@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Backpack, Ban, Crown, Search, ShieldCheck, UserPlus, UserX, Users } from 'lucide-react';
+import { Backpack, Ban, Crown, Gamepad2, Monitor, Search, ShieldCheck, Smartphone, UserPlus, UserX, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { timeAgo } from '../../lib/format';
@@ -23,8 +23,20 @@ interface RosterEntry {
   opLevel?: number;
   blocked: boolean;
   blockReason?: string;
+  device?: PlayerDevice;
 }
+interface PlayerDevice {
+  platform?: 'Desktop' | 'Mobile' | 'Console';
+  memoryTier?: number;
+  maxRenderDistance?: number;
+  graphicsMode?: string;
+  inputMode?: string;
+  touchOnlyAffectsHotbar?: boolean;
+  at: string;
+}
+type DeviceSupport = 'java' | 'stopped' | 'no-bridge' | 'outdated' | 'ok';
 interface View {
+  devices?: DeviceSupport;
   roster: RosterEntry[];
   permissionLevels: string[];
   defaultPermission: string | null;
@@ -32,6 +44,37 @@ interface View {
   running: boolean;
 }
 type Filter = 'all' | 'online' | 'allowlisted' | 'operators' | 'blocked';
+
+const INPUT_LABEL: Record<string, string> = { KeyboardAndMouse: 'Keyboard and mouse', Touch: 'Touch', Gamepad: 'Controller', GamepadAndMouse: 'Controller and mouse', MotionController: 'VR controllers' };
+const MEMORY_TIER = ['Super low', 'Low', 'Mid', 'High', 'Super high'];
+const GRAPHICS_LABEL: Record<string, string> = { Simple: 'Simple', Fancy: 'Fancy', Deferred: 'Vibrant Visuals', RayTraced: 'Ray tracing' };
+
+/** What Bedrock tells the Blockhost Bridge about a player's device: the kind of platform, not the model. */
+function DeviceCell({ d, current }: { d?: PlayerDevice; current: boolean }) {
+  if (!d) return <span className="text-xs text-muted">{current ? 'Not reported yet' : '—'}</span>;
+  const Icon = d.platform === 'Mobile' ? Smartphone : d.platform === 'Console' ? Gamepad2 : Monitor;
+  const details = [d.memoryTier !== undefined && `${MEMORY_TIER[d.memoryTier]} memory`, d.maxRenderDistance && `up to ${d.maxRenderDistance} chunks`].filter(Boolean).join(' · ');
+  const title = [
+    d.platform && `Platform: ${d.platform}`,
+    d.inputMode && `Input: ${INPUT_LABEL[d.inputMode] ?? d.inputMode}`,
+    d.memoryTier !== undefined && `Memory tier: ${MEMORY_TIER[d.memoryTier]} (Bedrock's rough measure of the device's memory)`,
+    d.maxRenderDistance && `Max render distance the device allows: ${d.maxRenderDistance} chunks`,
+    d.graphicsMode && `Graphics: ${GRAPHICS_LABEL[d.graphicsMode] ?? d.graphicsMode}`,
+    !current && `Last reported ${timeAgo(d.at)}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return (
+    <div className={clsx('text-xs', !current && 'opacity-60')} title={title}>
+      <p className="flex items-center gap-1.5">
+        <Icon className="size-3.5 shrink-0 text-muted" />
+        <span>{d.platform ?? 'Unknown'}</span>
+        {d.inputMode && <span className="text-muted">· {INPUT_LABEL[d.inputMode] ?? d.inputMode}</span>}
+      </p>
+      {details && <p className="text-muted">{details}</p>}
+    </div>
+  );
+}
 
 const PERM_LABEL: Record<string, string> = { player: 'Player', operator: 'Operator', member: 'Member', visitor: 'Visitor', default: 'Default' };
 
@@ -124,6 +167,13 @@ export function Players({ s }: { s: ServerSummary }) {
         </Card>
       </div>
 
+      {!java && (v.devices === 'outdated' || v.devices === 'no-bridge') && counts.online > 0 && (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-4 py-2.5 text-xs text-amber-200">
+          {v.devices === 'outdated'
+            ? "Device info needs Blockhost Bridge 1.3. Update it from the server's Overview page, then restart the server."
+            : "Device info comes from the Blockhost Bridge, which hasn't reported in on this server. Install or update it from the Overview page."}
+        </p>
+      )}
       <Card
         padded={false}
         title={
@@ -160,6 +210,7 @@ export function Players({ s }: { s: ServerSummary }) {
                 <tr className="border-b border-line">
                   <th className="px-5 py-2.5 font-medium">Player</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
+                  {!java && <th className="px-3 py-2.5 font-medium">Device</th>}
                   <th className="px-3 py-2.5 font-medium">{listName}</th>
                   <th className="px-3 py-2.5 font-medium">Permission</th>
                   <th className="px-3 py-2.5 text-right font-medium">Actions</th>
@@ -188,6 +239,11 @@ export function Players({ s }: { s: ServerSummary }) {
                       )}
                       {p.blocked && <p className="text-rose-300">Blocked{p.blockReason ? `: ${p.blockReason}` : ''}</p>}
                     </td>
+                    {!java && (
+                      <td className="px-3 py-2.5">
+                        <DeviceCell d={p.device} current={p.online && v.devices === 'ok'} />
+                      </td>
+                    )}
                     <td className="px-3 py-2.5">
                       <MiniSwitch on={p.allowlisted} busy={busy === `whitelist-add:${p.name}` || busy === `whitelist-remove:${p.name}`} onChange={(on) => act.mutate({ action: on ? 'whitelist-add' : 'whitelist-remove', name: p.name })} title={p.allowlisted ? `Remove from ${listName.toLowerCase()}` : `Add to ${listName.toLowerCase()}`} />
                     </td>
@@ -243,8 +299,8 @@ export function Players({ s }: { s: ServerSummary }) {
         )}
         <p className="border-t border-line px-5 py-2 text-xs text-muted">
           {java
-            ? 'Blocking uses the server\'s ban list. Operators can run every command; the level comes from op-permission-level in server.properties.'
-            : 'Bedrock has no ban command, so Blockhost keeps the blocklist itself and removes blocked players the moment they join. Visitors can look but not build; members play normally; operators can run commands.'}
+            ? 'Blocking uses the server\'s ban list. Operators can run every command; the level comes from op-permission-level in server.properties. Java servers don\'t report what device a player uses.'
+            : 'Bedrock has no ban command, so Blockhost keeps the blocklist itself and removes blocked players the moment they join. Visitors can look but not build; members play normally; operators can run commands. Device shows the kind of platform, input, memory tier and render-distance limit Bedrock reports; it does not reveal the device model or its hardware.'}
         </p>
       </Card>
       {inventoryOf && <InventoryModal s={s} player={inventoryOf} onClose={() => setInventoryOf(null)} />}

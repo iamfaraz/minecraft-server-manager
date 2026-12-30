@@ -22,7 +22,7 @@ function ItemIcon({ id, size }: { id: string; size: number }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <span className="flex items-center justify-center rounded-sm bg-black/20 text-center font-semibold leading-none text-black/60" style={{ width: size, height: size, fontSize: Math.max(8, size * 0.3) }}>
+      <span className="flex items-center justify-center rounded-sm bg-[#000]/20 text-center font-semibold leading-none text-[#000]/60" style={{ width: size, height: size, fontSize: Math.max(8, size * 0.3) }}>
         {bare(id).split('_').map((w) => w[0]).join('').slice(0, 3).toUpperCase()}
       </span>
     );
@@ -42,7 +42,7 @@ function Slot({ item, selected, onClick, hint }: { item: InvItem | null; selecte
       type="button"
       title={tip}
       onClick={onClick}
-      className={clsx('relative flex shrink-0 items-center justify-center border-2 bg-[#8b8b8b]', selected ? 'border-white outline outline-2 outline-emerald-400' : 'border-b-white border-l-[#373737] border-r-white border-t-[#373737] hover:bg-[#a0a0a0]')}
+      className={clsx('relative flex shrink-0 items-center justify-center border-2 bg-[#8b8b8b]', selected ? 'border-[#fff] outline outline-2 outline-emerald-400' : 'border-b-[#fff] border-l-[#373737] border-r-[#fff] border-t-[#373737] hover:bg-[#a0a0a0]')}
       style={{ width: SLOT, height: SLOT }}
     >
       {item ? (
@@ -50,12 +50,12 @@ function Slot({ item, selected, onClick, hint }: { item: InvItem | null; selecte
           <ItemIcon id={item.id} size={SLOT - 10} />
           {item.enchants && <span className="pointer-events-none absolute inset-0.5 bg-fuchsia-400/25 mix-blend-screen" />}
           {item.count > 1 && (
-            <span className="pointer-events-none absolute bottom-0 right-0.5 font-mono text-[13px] font-bold leading-none text-white" style={{ textShadow: '1.5px 1.5px 0 #3f3f3f' }}>
+            <span className="pointer-events-none absolute bottom-0 right-0.5 font-mono text-[13px] font-bold leading-none text-[#fff]" style={{ textShadow: '1.5px 1.5px 0 #3f3f3f' }}>
               {item.count}
             </span>
           )}
           {wear !== null && (
-            <span className="pointer-events-none absolute bottom-0.5 left-1 right-1 h-[3px] bg-black">
+            <span className="pointer-events-none absolute bottom-0.5 left-1 right-1 h-[3px] bg-[#000]">
               <span className="block h-full" style={{ width: `${Math.max(4, wear * 100)}%`, background: `hsl(${wear * 120} 90% 50%)` }} />
             </span>
           )}
@@ -294,7 +294,7 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
         ) : (
           <div className="flex flex-col gap-5 md:flex-row">
             {/* The inventory window, laid out like the one in the game */}
-            <div className="shrink-0 self-center rounded-md border-2 border-black bg-[#c6c6c6] p-3 shadow-[inset_2px_2px_0_#fff,inset_-2px_-2px_0_#555] md:self-start">
+            <div className="shrink-0 self-center rounded-md border-2 border-[#000] bg-[#c6c6c6] p-3 shadow-[inset_2px_2px_0_#fff,inset_-2px_-2px_0_#555] md:self-start">
               <div className="mb-3 flex gap-2">
                 <div className="flex flex-col">
                   {slot('head', 'Head')}
@@ -302,13 +302,13 @@ export function InventoryModal({ s, player, onClose }: { s: ServerSummary; playe
                   {slot('legs', 'Legs')}
                   {slot('feet', 'Feet')}
                 </div>
-                <div className="flex items-center justify-center bg-black px-6" style={{ height: SLOT * 4 }}>
+                <div className="flex items-center justify-center bg-[#000] px-6" style={{ height: SLOT * 4 }}>
                   <PlayerBody serverId={s.id} player={player} scale={4.5} />
                 </div>
                 <div className="flex flex-1 flex-col justify-between">
                   <div className="text-right text-[11px] font-semibold text-[#404040]">
                     <p className="text-sm">Level {inv!.xp.level}</p>
-                    <div className="ml-auto mt-1 h-2 w-28 border border-black bg-[#3a3a3a]">
+                    <div className="ml-auto mt-1 h-2 w-28 border border-[#000] bg-[#3a3a3a]">
                       <div className="h-full bg-[#7efc20]" style={{ width: `${Math.round(inv!.xp.progress * 100)}%` }} />
                     </div>
                   </div>
